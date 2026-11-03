@@ -115,7 +115,9 @@ class NeoNavBar extends StatelessWidget {
                 style: NeoTheme.fontSans(
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                  color: isSelected ? (c.isDark ? c.textBright : c.cyan) : c.textSecondary,
+                  color: isSelected
+                      ? (c.isDark ? c.textBright : c.cyan)
+                      : c.textSecondary,
                   letterSpacing: 0.4,
                 ),
               ),

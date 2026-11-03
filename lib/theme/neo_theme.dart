@@ -279,7 +279,10 @@ class NeoTheme {
     double fontSize = 11,
     bool mono = false,
     VoidCallback? onTap,
-    EdgeInsets padding = const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+    EdgeInsets padding = const EdgeInsets.symmetric(
+      horizontal: 11,
+      vertical: 5,
+    ),
   }) {
     final c = NeoColors.of(context);
     final accent = color ?? c.cyan;
@@ -330,8 +333,9 @@ class NeoTheme {
 
   static ThemeData _buildTheme(NeoColors c) {
     final baseText = GoogleFonts.plusJakartaSansTextTheme(
-      ThemeData(brightness: c.isDark ? Brightness.dark : Brightness.light)
-          .textTheme,
+      ThemeData(
+        brightness: c.isDark ? Brightness.dark : Brightness.light,
+      ).textTheme,
     );
 
     final colorScheme = c.isDark
@@ -413,11 +417,7 @@ class NeoTheme {
           side: BorderSide(color: c.border, width: borderWidth),
         ),
       ),
-      dividerTheme: DividerThemeData(
-        color: c.border,
-        thickness: 1,
-        space: 1,
-      ),
+      dividerTheme: DividerThemeData(color: c.border, thickness: 1, space: 1),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.surfaceAlt,

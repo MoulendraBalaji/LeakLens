@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import '../l10n/gen/app_localizations.dart';
 import '../models/finding.dart';
-import '../services/risk_explainer_service.dart';
 import '../theme/neo_theme.dart';
 
-/// Refined finding card: sleek rounded container with severity accent,
-/// masked snippet preview, quick actions, and expandable remediation advice.
+/// Finding card with severity accent, masked snippet, and remediation steps.
+///
+/// The card never receives or displays the raw secret. There is deliberately no
+/// "reveal" affordance: the engine discards raw values before the UI sees them.
 class FindingCard extends StatefulWidget {
   final Finding finding;
   const FindingCard({super.key, required this.finding});
@@ -15,12 +20,29 @@ class FindingCard extends StatefulWidget {
 }
 
 class _FindingCardState extends State<FindingCard> {
-  bool _isUnmasked = false;
   bool _isExpanded = false;
+
+  Future<void> _copyRedacted() async {
+    unawaited(HapticFeedback.lightImpact());
+    await Clipboard.setData(ClipboardData(text: widget.finding.redactedText));
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(milliseconds: 900),
+        content: Text(
+          AppLocalizations.of(context).redactedSnippetCopied,
+          style: NeoTheme.fontSans(fontSize: 12),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = NeoColors.of(context);
+    final l10n = AppLocalizations.of(context);
     final finding = widget.finding;
     final sev = finding.severity;
     final sevColor = sev.color;
@@ -52,7 +74,6 @@ class _FindingCardState extends State<FindingCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // HEADER: icon + type + line badge + severity tag
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
               child: Row(
@@ -85,13 +106,19 @@ class _FindingCardState extends State<FindingCard> {
                             color: c.textBright,
                           ),
                         ),
-                        _dataChip(c, 'LINE ${finding.lineNumber}', c.blue),
+                        _dataChip(
+                          c,
+                          l10n.lineLabel(finding.lineNumber),
+                          c.blue,
+                        ),
                       ],
                     ),
                   ),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: sevColor.withValues(alpha: c.isDark ? 0.16 : 0.12),
                       borderRadius: BorderRadius.circular(20),
@@ -113,14 +140,14 @@ class _FindingCardState extends State<FindingCard> {
                 ],
               ),
             ),
-
             Divider(height: 1, color: c.border.withValues(alpha: 0.6)),
-
-            // REDACTED / UNMASKED SNIPPET
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: c.background,
                   borderRadius: BorderRadius.circular(10),
@@ -130,92 +157,52 @@ class _FindingCardState extends State<FindingCard> {
                   children: [
                     Expanded(
                       child: SelectableText(
-                        _isUnmasked ? finding.matchedText : finding.redactedText,
+                        finding.redactedText,
                         style: NeoTheme.fontMono(
                           fontSize: 12,
-                          color: _isUnmasked ? c.red : c.textBright,
-                          letterSpacing: _isUnmasked ? 0 : 0.6,
+                          color: c.textBright,
+                          letterSpacing: 0.6,
                         ),
                       ),
                     ),
                     const SizedBox(width: 6),
-
-                    // Peek toggle
-                    InkWell(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _isUnmasked = !_isUnmasked);
-                      },
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: c.surfaceAlt,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: c.border, width: 1),
-                        ),
-                        child: Icon(
-                          _isUnmasked
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          size: 15,
-                          color: c.textSecondary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-
-                    // Copy
-                    InkWell(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        Clipboard.setData(
-                            ClipboardData(text: finding.redactedText));
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          duration: const Duration(milliseconds: 900),
-                          content: Text(
-                            'Redacted snippet copied',
-                            style: NeoTheme.fontSans(
-                                fontSize: 12, color: c.textBright),
+                    Semantics(
+                      button: true,
+                      label: l10n.copyRedactedSnippet,
+                      child: InkWell(
+                        onTap: _copyRedacted,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: c.surfaceAlt,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: c.border, width: 1),
                           ),
-                        ));
-                      },
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: c.surfaceAlt,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: c.border, width: 1),
+                          child: Icon(
+                            Icons.copy_rounded,
+                            size: 15,
+                            color: c.textSecondary,
+                          ),
                         ),
-                        child: Icon(Icons.copy_rounded,
-                            size: 15, color: c.textSecondary),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-
-            // Context line
             if (finding.contextLine != null && finding.contextLine!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Text(
-                  'SRC: ${finding.contextLine}',
-                  maxLines: 1,
+                  l10n.sourceLine(finding.contextLine!),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: NeoTheme.fontMono(
-                    fontSize: 10,
-                    color: c.textMuted,
-                  ),
+                  style: NeoTheme.fontMono(fontSize: 10, color: c.textMuted),
                 ),
               ),
-
             if (finding.contextLine != null && finding.contextLine!.isNotEmpty)
               const SizedBox(height: 8),
-
-            // Explanation
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
               child: Row(
@@ -236,61 +223,61 @@ class _FindingCardState extends State<FindingCard> {
                 ],
               ),
             ),
-
-            // Expand remediation toggle
-            InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() => _isExpanded = !_isExpanded);
-              },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: _isExpanded
-                      ? c.surfaceAlt
-                      : c.surfaceAlt.withValues(alpha: 0.4),
-                  border: Border(
-                    top: BorderSide(color: c.border, width: 1),
+            Semantics(
+              button: true,
+              expanded: _isExpanded,
+              label: _isExpanded ? l10n.hideFixSteps : l10n.howToFix,
+              child: InkWell(
+                onTap: () {
+                  unawaited(HapticFeedback.selectionClick());
+                  setState(() => _isExpanded = !_isExpanded);
+                },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
                   ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      _isExpanded
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: c.cyan,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _isExpanded ? 'HIDE FIX STEPS' : 'HOW TO FIX',
-                      style: NeoTheme.fontSans(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
+                  decoration: BoxDecoration(
+                    color: _isExpanded
+                        ? c.surfaceAlt
+                        : c.surfaceAlt.withValues(alpha: 0.4),
+                    border: Border(top: BorderSide(color: c.border, width: 1)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _isExpanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 16,
                         color: c.cyan,
-                        letterSpacing: 0.3,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        _isExpanded ? l10n.hideFixSteps : l10n.howToFix,
+                        style: NeoTheme.fontSans(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.cyan,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-
-            // Expandable remediation body
             if (_isExpanded)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: c.background,
-                  border: Border(
-                    top: BorderSide(color: c.border, width: 1),
-                  ),
+                  border: Border(top: BorderSide(color: c.border, width: 1)),
                 ),
                 child: Text(
-                  RiskExplainerService.instance.getMitigationAdvice(finding.type),
+                  finding.mitigation,
                   style: NeoTheme.fontMono(
                     fontSize: 11.5,
                     height: 1.5,
@@ -310,10 +297,7 @@ class _FindingCardState extends State<FindingCard> {
       decoration: BoxDecoration(
         color: accent.withValues(alpha: c.isDark ? 0.12 : 0.08),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: accent.withValues(alpha: 0.3),
-          width: 1,
-        ),
+        border: Border.all(color: accent.withValues(alpha: 0.3), width: 1),
       ),
       child: Text(
         text,

@@ -1,27 +1,30 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../models/finding.dart';
-import '../services/scanner_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:leaklens_engine/leaklens_engine.dart';
+
+import '../l10n/gen/app_localizations.dart';
+import '../providers/scan_providers.dart';
 import '../theme/neo_theme.dart';
 import '../widgets/finding_card.dart';
 import '../widgets/status_banner.dart';
 
 /// Paste / buffer screen — paste terminal output or .env files for
 /// instant on-device credential scanning.
-class PasteScanScreen extends StatefulWidget {
+class PasteScanScreen extends ConsumerStatefulWidget {
   final String? initialText;
   const PasteScanScreen({super.key, this.initialText});
 
   @override
-  State<PasteScanScreen> createState() => _PasteScanScreenState();
+  ConsumerState<PasteScanScreen> createState() => _PasteScanScreenState();
 }
 
-class _PasteScanScreenState extends State<PasteScanScreen> {
+class _PasteScanScreenState extends ConsumerState<PasteScanScreen> {
   late final TextEditingController _textController;
   Timer? _debounceTimer;
-  List<Finding> _findings = [];
-  bool _isScanning = false;
+  bool _isDebouncing = false;
   Severity? _selectedSeverityFilter;
 
   static const Map<String, String> _samplePresets = {
@@ -49,7 +52,8 @@ REDIS_PASSWORD=mypassword123456789!@#
 MIIEowIBAAKCAQEA0mY8...fake_private_key_pem_block...
 -----END RSA PRIVATE KEY-----
 ''',
-    'Terminal Logs / Auth': '''[2026-09-14 12:04:15] [INFO] Outgoing request to Slack bot
+    'Terminal Logs / Auth':
+        '''[2026-09-14 12:04:15] [INFO] Outgoing request to Slack bot
 [2026-09-14 12:04:16] [DEBUG] Auth Header: Bearer xoxb-9999999999mocktokenforexample9999
 [2026-09-14 12:04:17] [WARN] Session token in payload:
 Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
@@ -76,7 +80,8 @@ PASS src/index.test.ts (4 tests passed)
   @override
   void didUpdateWidget(PasteScanScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialText != null && widget.initialText != _textController.text) {
+    if (widget.initialText != null &&
+        widget.initialText != _textController.text) {
       _textController.text = widget.initialText!;
       _runScanImmediately(widget.initialText!);
     }
@@ -91,160 +96,228 @@ PASS src/index.test.ts (4 tests passed)
 
   void _onTextChanged(String text) {
     _debounceTimer?.cancel();
-    setState(() => _isScanning = true);
+    if (text.trim().isEmpty) {
+      setState(() => _isDebouncing = false);
+      ref.read(scanControllerProvider.notifier).clear();
+      return;
+    }
+    setState(() => _isDebouncing = true);
     _debounceTimer = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _isDebouncing = false);
       _runScanImmediately(text);
     });
   }
 
   void _runScanImmediately(String text) {
-    final results = ScannerService.instance.scanText(text);
-    if (mounted) setState(() { _findings = results; _isScanning = false; });
+    _debounceTimer?.cancel();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _isDebouncing = false);
+    unawaited(
+      ref
+          .read(scanControllerProvider.notifier)
+          .scan(text, source: ScanSource.paste),
+    );
   }
 
-  void _copyRedactedVersion() {
-    final original = _textController.text;
-    if (original.isEmpty) return;
-    final sanitized =
-        ScannerService.instance.generateRedactedDocument(original, _findings);
-    HapticFeedback.lightImpact();
-    Clipboard.setData(ClipboardData(text: sanitized));
+  Future<void> _copyRedactedVersion() async {
+    final redacted = ref.read(scanControllerProvider).result?.redactedDocument;
+    if (redacted == null || redacted.isEmpty) {
+      return;
+    }
+    unawaited(HapticFeedback.lightImpact());
+    await Clipboard.setData(ClipboardData(text: redacted));
+    if (!mounted) {
+      return;
+    }
     final c = NeoColors.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      backgroundColor: c.surfaceAlt,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: c.green.withValues(alpha: 0.5), width: 1),
-      ),
-      content: Row(
-        children: [
-          Icon(Icons.check_circle_rounded, color: c.green, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Redacted version copied — all secrets masked with •',
-              style: NeoTheme.fontSans(fontSize: 12.5, color: c.textBright),
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: c.surfaceAlt,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: c.green.withValues(alpha: 0.5), width: 1),
+        ),
+        content: Row(
+          children: [
+            Icon(Icons.check_circle_rounded, color: c.green, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l10n.copyRedactedSuccess,
+                style: NeoTheme.fontSans(fontSize: 12.5, color: c.textBright),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ));
+    );
+  }
+
+  void _setText(String text) {
+    _textController.text = text;
+    _textController.selection = TextSelection.collapsed(offset: text.length);
+    _runScanImmediately(text);
   }
 
   void _loadPreset(String key) {
     final sample = _samplePresets[key];
     if (sample != null) {
-      HapticFeedback.selectionClick();
-      _textController.text = sample;
-      _runScanImmediately(sample);
+      unawaited(HapticFeedback.selectionClick());
+      _setText(sample);
     }
   }
 
   Future<void> _pasteFromClipboard() async {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     final data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (data?.text != null && data!.text!.isNotEmpty) {
-      _textController.text = data.text!;
-      _runScanImmediately(data.text!);
+    final text = data?.text;
+    if (text != null && text.isNotEmpty && mounted) {
+      _setText(text);
+    }
+  }
+
+  void _clear() {
+    unawaited(HapticFeedback.selectionClick());
+    _debounceTimer?.cancel();
+    _textController.clear();
+    ref.read(scanControllerProvider.notifier).clear();
+    setState(() {
+      _isDebouncing = false;
+      _selectedSeverityFilter = null;
+    });
+  }
+
+  String _errorMessage(BuildContext context, String code) {
+    final l10n = AppLocalizations.of(context);
+    switch (code) {
+      case 'empty_input':
+        return l10n.errorEmptyInput;
+      case 'input_too_large':
+        return l10n.errorInputTooLarge;
+      default:
+        return l10n.errorScanFailed;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = NeoColors.of(context);
+    final l10n = AppLocalizations.of(context);
+    final state = ref.watch(scanControllerProvider);
+    final findings = state.findings;
+    final isScanning = state.isScanning || _isDebouncing;
     final filteredFindings = _selectedSeverityFilter == null
-        ? _findings
-        : _findings
-            .where((f) => f.severity == _selectedSeverityFilter)
-            .toList();
+        ? findings
+        : findings.where((f) => f.severity == _selectedSeverityFilter).toList();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // STATUS
           StatusBanner(
-            findings: _findings,
-            isScanning: _isScanning,
-            onCopyRedacted: _findings.isNotEmpty ? _copyRedactedVersion : null,
+            findings: findings,
+            isScanning: isScanning,
+            hasScanned: state.result != null,
+            hasError: state.hasError,
+            truncated: state.isTruncated,
+            scannedCharacters: state.scannedCharacters,
+            onCopyRedacted: findings.isNotEmpty ? _copyRedactedVersion : null,
           ),
 
           const SizedBox(height: 14),
 
-          // TOOLBAR ROW
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              // Preset picker
               PopupMenuButton<String>(
-                tooltip: 'Load sample',
+                tooltip: l10n.loadSample,
                 onSelected: _loadPreset,
                 itemBuilder: (ctx) => _samplePresets.keys
-                    .map((name) => PopupMenuItem(
-                          value: name,
-                          child: Row(
-                            children: [
-                              Icon(Icons.code_rounded,
-                                  size: 16, color: c.cyan),
-                              const SizedBox(width: 8),
-                              Text(
-                                name,
-                                style: NeoTheme.fontSans(
-                                    fontSize: 13, color: c.textBright),
+                    .map(
+                      (name) => PopupMenuItem(
+                        value: name,
+                        child: Row(
+                          children: [
+                            Icon(Icons.code_rounded, size: 16, color: c.cyan),
+                            const SizedBox(width: 8),
+                            Text(
+                              name,
+                              style: NeoTheme.fontSans(
+                                fontSize: 13,
+                                color: c.textBright,
                               ),
-                            ],
-                          ),
-                        ))
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
                     .toList(),
-                child: NeoTheme.sticker(context,
-                    text: 'SAMPLES',
-                    icon: Icons.auto_awesome_rounded,
-                    color: c.cyan, fontSize: 11),
+                child: NeoTheme.sticker(
+                  context,
+                  text: l10n.samples,
+                  icon: Icons.auto_awesome_rounded,
+                  color: c.cyan,
+                  fontSize: 11,
+                ),
               ),
-
-              // Paste
-              GestureDetector(
-                onTap: _pasteFromClipboard,
-                child: NeoTheme.sticker(context,
-                    text: 'PASTE',
+              Semantics(
+                button: true,
+                label: l10n.pasteFromClipboard,
+                child: GestureDetector(
+                  onTap: _pasteFromClipboard,
+                  child: NeoTheme.sticker(
+                    context,
+                    text: l10n.paste,
                     icon: Icons.content_paste_rounded,
                     color: c.yellow,
-                    fontSize: 11),
-              ),
-
-              // Clear
-              if (_textController.text.isNotEmpty)
-                GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    _textController.clear();
-                    _runScanImmediately('');
-                  },
-                  child: NeoTheme.sticker(context,
-                      text: 'CLEAR',
-                      icon: Icons.close_rounded,
-                      color: c.red, fontSize: 11),
+                    fontSize: 11,
+                  ),
                 ),
-
-              // Copy Redacted
-              if (_findings.isNotEmpty)
-                GestureDetector(
-                  onTap: _copyRedactedVersion,
-                  child: NeoTheme.sticker(context,
-                      text: 'COPY REDACTED',
+              ),
+              if (_textController.text.isNotEmpty)
+                Semantics(
+                  button: true,
+                  label: l10n.clearBuffer,
+                  child: GestureDetector(
+                    onTap: _clear,
+                    child: NeoTheme.sticker(
+                      context,
+                      text: l10n.clear,
+                      icon: Icons.close_rounded,
+                      color: c.red,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              if (findings.isNotEmpty)
+                Semantics(
+                  button: true,
+                  label: l10n.copyRedactedDocument,
+                  child: GestureDetector(
+                    onTap: _copyRedactedVersion,
+                    child: NeoTheme.sticker(
+                      context,
+                      text: l10n.copyRedacted,
                       icon: Icons.copy_rounded,
                       color: c.green,
-                      fontSize: 11),
+                      fontSize: 11,
+                    ),
+                  ),
                 ),
             ],
           ),
 
           const SizedBox(height: 14),
 
-          // INPUT BOX
           Container(
             decoration: BoxDecoration(
               color: c.surface,
@@ -263,9 +336,11 @@ PASS src/index.test.ts (4 tests passed)
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Mini header
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: c.surfaceAlt,
                       border: Border(
@@ -275,7 +350,8 @@ PASS src/index.test.ts (4 tests passed)
                     child: Row(
                       children: [
                         Container(
-                          width: 8, height: 8,
+                          width: 8,
+                          height: 8,
                           decoration: BoxDecoration(
                             color: c.green,
                             shape: BoxShape.circle,
@@ -283,7 +359,7 @@ PASS src/index.test.ts (4 tests passed)
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'buffer.txt',
+                          l10n.bufferFileName,
                           style: NeoTheme.fontMono(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
@@ -291,12 +367,21 @@ PASS src/index.test.ts (4 tests passed)
                           ),
                         ),
                         const Spacer(),
-                        Text(
-                          '${_textController.text.length} chars · ${_textController.text.split('\n').length} lines',
-                          style: NeoTheme.fontMono(
-                            fontSize: 10.5,
-                            color: c.textMuted,
-                          ),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _textController,
+                          builder: (context, value, child) {
+                            final text = value.text;
+                            final lines = text.isEmpty
+                                ? 1
+                                : '\n'.allMatches(text).length + 1;
+                            return Text(
+                              l10n.charLineCount(text.length, lines),
+                              style: NeoTheme.fontMono(
+                                fontSize: 10.5,
+                                color: c.textMuted,
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -306,13 +391,18 @@ PASS src/index.test.ts (4 tests passed)
                     maxLines: 8,
                     minLines: 5,
                     onChanged: _onTextChanged,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    smartDashesType: SmartDashesType.disabled,
+                    smartQuotesType: SmartQuotesType.disabled,
+                    keyboardType: TextInputType.multiline,
                     style: NeoTheme.fontMono(
                       fontSize: 12.5,
                       height: 1.5,
                       color: c.textBright,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Paste terminal logs, git diffs, curl commands, or .env files here...',
+                      hintText: l10n.bufferHint,
                       hintStyle: NeoTheme.fontMono(
                         fontSize: 12,
                         color: c.textMuted.withValues(alpha: 0.6),
@@ -331,12 +421,16 @@ PASS src/index.test.ts (4 tests passed)
 
           const SizedBox(height: 18),
 
-          // FINDINGS HEADER + FILTERS
-          if (_findings.isNotEmpty) ...[
+          if (state.errorCode != null) ...[
+            _errorCard(c, _errorMessage(context, state.errorCode!)),
+            const SizedBox(height: 18),
+          ],
+
+          if (findings.isNotEmpty) ...[
             Row(
               children: [
                 Text(
-                  'DETECTED (${_findings.length})',
+                  l10n.detectedCount(findings.length),
                   style: NeoTheme.fontSans(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
@@ -345,20 +439,25 @@ PASS src/index.test.ts (4 tests passed)
                   ),
                 ),
                 const Spacer(),
-                _filterChip(c, null, 'ALL'),
+                _filterChip(context, c, null, l10n.filterAll),
                 const SizedBox(width: 5),
-                _filterChip(c, Severity.high, 'HIGH'),
+                _filterChip(context, c, Severity.high, l10n.filterHigh),
                 const SizedBox(width: 5),
-                _filterChip(c, Severity.medium, 'MED'),
+                _filterChip(context, c, Severity.medium, l10n.filterMedium),
               ],
             ),
             const SizedBox(height: 12),
-            ...filteredFindings.map((f) => FindingCard(
-                  key: ValueKey('${f.type}_${f.startIndex}'),
-                  finding: f,
-                )),
-          ] else if (_textController.text.isNotEmpty) ...[
-            // Clean empty state
+            ...filteredFindings.map(
+              (f) => FindingCard(
+                key: ValueKey('${f.ruleId}_${f.startIndex}'),
+                finding: f,
+              ),
+            ),
+          ] else if (_textController.text.isNotEmpty &&
+              !isScanning &&
+              state.errorCode == null &&
+              state.result != null &&
+              !state.isTruncated) ...[
             Container(
               padding: const EdgeInsets.all(28),
               decoration: BoxDecoration(
@@ -384,7 +483,8 @@ PASS src/index.test.ts (4 tests passed)
               child: Column(
                 children: [
                   Container(
-                    width: 48, height: 48,
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
                       color: c.green.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
@@ -394,12 +494,17 @@ PASS src/index.test.ts (4 tests passed)
                       ),
                     ),
                     child: Center(
-                      child: Icon(Icons.shield_rounded, size: 24, color: c.green),
+                      child: Icon(
+                        Icons.shield_rounded,
+                        size: 24,
+                        color: c.green,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'NO CREDENTIALS DETECTED',
+                    l10n.noCredentialsTitle,
+                    textAlign: TextAlign.center,
                     style: NeoTheme.fontDisplay(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -408,7 +513,7 @@ PASS src/index.test.ts (4 tests passed)
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Scanned with AWS, GitHub, Google, Stripe, Slack, JWT, DB URI and Shannon entropy detectors.',
+                    l10n.noCredentialsBody,
                     textAlign: TextAlign.center,
                     style: NeoTheme.fontSans(
                       fontSize: 12,
@@ -424,40 +529,71 @@ PASS src/index.test.ts (4 tests passed)
     );
   }
 
-  Widget _filterChip(NeoColors c, Severity? severity, String label) {
+  Widget _errorCard(NeoColors c, String message) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.red.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.red.withValues(alpha: 0.35), width: 1.1),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, color: c.red, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: NeoTheme.fontSans(fontSize: 12.5, color: c.textBright),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterChip(
+    BuildContext context,
+    NeoColors c,
+    Severity? severity,
+    String label,
+  ) {
     final selected = _selectedSeverityFilter == severity;
     final accent = severity == Severity.high
         ? c.red
         : severity == Severity.medium
-            ? c.yellow
-            : c.cyan;
+        ? c.yellow
+        : c.cyan;
 
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() => _selectedSeverityFilter = severity);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected
-              ? accent.withValues(alpha: c.isDark ? 0.20 : 0.14)
-              : c.surfaceAlt,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: AppLocalizations.of(context).filterFindings(label),
+      child: GestureDetector(
+        onTap: () {
+          unawaited(HapticFeedback.selectionClick());
+          setState(() => _selectedSeverityFilter = severity);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
             color: selected
-                ? accent.withValues(alpha: 0.5)
-                : c.border,
-            width: 1,
+                ? accent.withValues(alpha: c.isDark ? 0.20 : 0.14)
+                : c.surfaceAlt,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected ? accent.withValues(alpha: 0.5) : c.border,
+              width: 1,
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          style: NeoTheme.fontMono(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: selected ? accent : c.textSecondary,
-            letterSpacing: 0.3,
+          child: Text(
+            label,
+            style: NeoTheme.fontMono(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: selected ? accent : c.textSecondary,
+              letterSpacing: 0.3,
+            ),
           ),
         ),
       ),

@@ -1,28 +1,50 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import '../l10n/gen/app_localizations.dart';
 import '../models/finding.dart';
 import '../theme/neo_theme.dart';
 
-/// Refined cybersecurity status banner — a translucent glass posture card that
-/// clearly communicates safe / danger posture without visual clutter.
+/// Security posture summary for the current scan.
+///
+/// Never claims "safe" for a partial scan: truncation is surfaced explicitly.
 class StatusBanner extends StatelessWidget {
   final List<Finding> findings;
   final bool isScanning;
+  final bool truncated;
+  final int scannedCharacters;
+
+  /// Whether a scan has actually completed. Without this, an empty finding list
+  /// would be presented as a clean verdict before any text was scanned.
+  final bool hasScanned;
+
+  /// Whether the last scan failed. A failure must never be rendered as clean.
+  final bool hasError;
   final VoidCallback? onCopyRedacted;
 
   const StatusBanner({
     super.key,
     required this.findings,
     this.isScanning = false,
+    this.truncated = false,
+    this.scannedCharacters = 0,
+    this.hasScanned = false,
+    this.hasError = false,
     this.onCopyRedacted,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = NeoColors.of(context);
-    final bool isSafe = findings.isEmpty;
+    final l10n = AppLocalizations.of(context);
+    final bool hasResult = hasScanned || findings.isNotEmpty;
+    final bool isSafe = findings.isEmpty && !hasError;
     final highCount = findings.where((f) => f.severity == Severity.high).length;
-    final medCount = findings.where((f) => f.severity == Severity.medium).length;
+    final medCount = findings
+        .where((f) => f.severity == Severity.medium)
+        .length;
     final lowCount = findings.where((f) => f.severity == Severity.low).length;
 
     final Color statusColor;
@@ -32,23 +54,38 @@ class StatusBanner extends StatelessWidget {
 
     if (isScanning) {
       statusColor = c.cyan;
-      title = 'SCANNING...';
-      subtitle = 'Shannon entropy + regex engine running';
+      title = l10n.statusScanningTitle;
+      subtitle = l10n.statusScanningSubtitle;
       statusIcon = Icons.radar_rounded;
+    } else if (hasError) {
+      statusColor = c.red;
+      title = l10n.statusErrorTitle;
+      subtitle = l10n.statusErrorSubtitle;
+      statusIcon = Icons.error_outline_rounded;
+    } else if (!hasResult) {
+      statusColor = c.textSecondary;
+      title = l10n.statusIdleTitle;
+      subtitle = l10n.statusIdleSubtitle;
+      statusIcon = Icons.keyboard_alt_outlined;
+    } else if (truncated) {
+      statusColor = c.yellow;
+      title = l10n.statusPartialTitle;
+      subtitle = l10n.statusPartialSubtitle(scannedCharacters);
+      statusIcon = Icons.content_cut_rounded;
     } else if (isSafe) {
       statusColor = c.green;
-      title = 'SAFE TO PUSH';
-      subtitle = 'All clear — zero exposed credentials found';
+      title = l10n.statusCleanTitle;
+      subtitle = l10n.statusCleanSubtitle;
       statusIcon = Icons.verified_rounded;
     } else if (highCount > 0) {
       statusColor = c.red;
-      title = '${findings.length} SECRET${findings.length > 1 ? 'S' : ''} DETECTED';
-      subtitle = 'Mask or revoke before committing to git';
+      title = l10n.statusDetectedTitle(findings.length);
+      subtitle = l10n.statusDetectedSubtitle;
       statusIcon = Icons.gpp_maybe_rounded;
     } else {
       statusColor = c.yellow;
-      title = '${findings.length} SECRET${findings.length > 1 ? 'S' : ''} DETECTED';
-      subtitle = 'Review flagged tokens before publishing';
+      title = l10n.statusDetectedTitle(findings.length);
+      subtitle = l10n.statusDetectedSubtitle;
       statusIcon = Icons.warning_amber_rounded;
     }
 
@@ -81,7 +118,6 @@ class StatusBanner extends StatelessWidget {
         children: [
           Row(
             children: [
-              // Glowing status icon
               Container(
                 width: 44,
                 height: 44,
@@ -103,16 +139,10 @@ class StatusBanner extends StatelessWidget {
                             color: statusColor,
                           ),
                         )
-                      : Icon(
-                          statusIcon,
-                          color: statusColor,
-                          size: 24,
-                        ),
+                      : Icon(statusIcon, color: statusColor, size: 24),
                 ),
               ),
               const SizedBox(width: 14),
-
-              // Title and subtitle
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,58 +168,57 @@ class StatusBanner extends StatelessWidget {
                   ],
                 ),
               ),
-
-              // Optional quick Redact button
               if (!isSafe && onCopyRedacted != null)
-                GestureDetector(
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    onCopyRedacted!();
-                  },
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: c.green.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: c.green.withValues(alpha: 0.4),
-                        width: 1.1,
+                Semantics(
+                  button: true,
+                  label: l10n.redactAll,
+                  child: GestureDetector(
+                    onTap: () {
+                      unawaited(HapticFeedback.lightImpact());
+                      onCopyRedacted!();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.shield_rounded, size: 14, color: c.green),
-                        const SizedBox(width: 5),
-                        Text(
-                          'REDACT ALL',
-                          style: NeoTheme.fontMono(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.green,
-                          ),
+                      decoration: BoxDecoration(
+                        color: c.green.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: c.green.withValues(alpha: 0.4),
+                          width: 1.1,
                         ),
-                      ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.shield_rounded, size: 14, color: c.green),
+                          const SizedBox(width: 5),
+                          Text(
+                            l10n.redactAll,
+                            style: NeoTheme.fontMono(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.green,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
             ],
           ),
-
-          // Severity counters if findings present
           if (!isSafe) ...[
             const SizedBox(height: 14),
             Wrap(
               spacing: 8,
               runSpacing: 6,
               children: [
-                if (highCount > 0)
-                  _countBadge('$highCount HIGH', c.red, c),
-                if (medCount > 0)
-                  _countBadge('$medCount MED', c.yellow, c),
-                if (lowCount > 0)
-                  _countBadge('$lowCount LOW', c.cyan, c),
+                if (highCount > 0) _countBadge('$highCount HIGH', c.red, c),
+                if (medCount > 0) _countBadge('$medCount MED', c.yellow, c),
+                if (lowCount > 0) _countBadge('$lowCount LOW', c.cyan, c),
                 _countBadge('REGEX + SHANNON', c.textSecondary, c),
               ],
             ),

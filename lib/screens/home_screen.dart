@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../theme/neo_theme.dart';
-import '../widgets/neo_nav_bar.dart';
 import '../widgets/neo_app_bar.dart';
+import '../widgets/neo_nav_bar.dart';
 import 'camera_scan_screen.dart';
 import 'paste_scan_screen.dart';
 
@@ -52,8 +53,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _pendingPasteText = text;
       _currentIndex = 0;
     });
-    _pageController.animateToPage(0,
-        duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+    _pageController.animateToPage(
+      0,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   @override
@@ -75,7 +79,10 @@ class _HomeScreenState extends State<HomeScreen> {
             onPageChanged: (index) => setState(() => _currentIndex = index),
             children: [
               PasteScanScreen(initialText: _pendingPasteText),
-              CameraScanScreen(onSendToPasteEditor: _onSendOcrTextToEditor),
+              CameraScanScreen(
+                isActive: _currentIndex == 1,
+                onSendToPasteEditor: _onSendOcrTextToEditor,
+              ),
             ],
           ),
           Positioned(

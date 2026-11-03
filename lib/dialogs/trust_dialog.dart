@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/neo_theme.dart';
 
-/// Refined air-gap security guarantee dialog.
+/// Refined on-device security guarantee dialog.
 class TrustDialog extends StatelessWidget {
   const TrustDialog({super.key});
 
@@ -64,7 +64,7 @@ class TrustDialog extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'AIR-GAPPED',
+                          'NO UPLOAD',
                           style: NeoTheme.fontDisplay(
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
@@ -74,7 +74,7 @@ class TrustDialog extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '100% ON-DEVICE — ZERO NETWORK',
+                          '100% ON-DEVICE — NO NETWORK CODE',
                           style: NeoTheme.fontMono(
                             fontSize: 10,
                             color: c.green,
@@ -97,20 +97,40 @@ class TrustDialog extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              _auditItem(c, Icons.wifi_off_rounded, 'Zero Network Permissions',
-                  'android.permission.INTERNET is completely absent. The OS physically blocks any outgoing network sockets.'),
+              _auditItem(
+                c,
+                Icons.wifi_off_rounded,
+                'No Upload Path',
+                'LeakLens contains no HTTP client, telemetry, or upload code. Scanned text and images never leave this device.',
+              ),
               const SizedBox(height: 12),
-              _auditItem(c, Icons.memory_rounded, 'Ephemeral In-Memory Only',
-                  'No local databases or persistent storage. All scanned credentials vanish when the app closes.'),
+              _auditItem(
+                c,
+                Icons.memory_rounded,
+                'Ephemeral In-Memory Only',
+                'No local databases or persistent storage. Scanned credentials are discarded when the app closes.',
+              ),
               const SizedBox(height: 12),
-              _auditItem(c, Icons.document_scanner_rounded, 'On-Device ML Kit OCR',
-                  'Text recognition runs strictly locally using Google ML Kit. Zero cloud inference.'),
+              _auditItem(
+                c,
+                Icons.document_scanner_rounded,
+                'On-Device ML Kit OCR',
+                'Text recognition runs locally on the bundled ML Kit model. Images are never uploaded.',
+              ),
               const SizedBox(height: 12),
-              _auditItem(c, Icons.phonelink_off_rounded, 'No Analytics or Trackers',
-                  'No telemetry, Firebase Analytics, Crashlytics, or advertising SDKs present.'),
+              _auditItem(
+                c,
+                Icons.phonelink_off_rounded,
+                'No Analytics or Trackers',
+                'No Firebase Analytics, Crashlytics, or advertising SDKs are integrated.',
+              ),
               const SizedBox(height: 12),
-              _auditItem(c, Icons.lock_outline_rounded, 'Minimal Local Storage',
-                  'Only your UI theme preference (light/dark) is saved in SharedPreferences. Secrets are never stored.'),
+              _auditItem(
+                c,
+                Icons.lock_outline_rounded,
+                'Minimal Local Storage',
+                'Only your UI theme preference (light/dark) is saved in SharedPreferences. Secrets are never stored.',
+              ),
               const SizedBox(height: 22),
               Align(
                 alignment: Alignment.centerRight,
@@ -121,8 +141,10 @@ class TrustDialog extends StatelessWidget {
                   },
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: c.green.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(12),
@@ -151,7 +173,11 @@ class TrustDialog extends StatelessWidget {
   }
 
   static Widget _auditItem(
-      NeoColors c, IconData icon, String title, String description) {
+    NeoColors c,
+    IconData icon,
+    String title,
+    String description,
+  ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -161,14 +187,9 @@ class TrustDialog extends StatelessWidget {
           decoration: BoxDecoration(
             color: c.cyan.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: c.cyan.withValues(alpha: 0.3),
-              width: 1,
-            ),
+            border: Border.all(color: c.cyan.withValues(alpha: 0.3), width: 1),
           ),
-          child: Center(
-            child: Icon(icon, size: 16, color: c.cyan),
-          ),
+          child: Center(child: Icon(icon, size: 16, color: c.cyan)),
         ),
         const SizedBox(width: 12),
         Expanded(

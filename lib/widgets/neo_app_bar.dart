@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import '../dialogs/trust_dialog.dart';
 import '../theme/neo_theme.dart';
 
-/// Refined top bar: brand emblem, AIR-GAPPED security badge,
+/// Refined top bar: brand emblem, ON-DEVICE security badge,
 /// theme toggle and version indicator.
 class NeoAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool isDark;
@@ -26,9 +26,7 @@ class NeoAppBar extends StatelessWidget implements PreferredSizeWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
         color: c.background,
-        border: Border(
-          bottom: BorderSide(color: c.border, width: 1.0),
-        ),
+        border: Border(bottom: BorderSide(color: c.border, width: 1.0)),
       ),
       child: SafeArea(
         bottom: false,
@@ -77,8 +75,7 @@ class NeoAppBar extends StatelessWidget implements PreferredSizeWidget {
 
               // Version badge
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
                   color: c.surfaceAlt,
                   borderRadius: BorderRadius.circular(6),
@@ -96,18 +93,20 @@ class NeoAppBar extends StatelessWidget implements PreferredSizeWidget {
 
               const Spacer(),
 
-              // AIR-GAPPED trust badge (opens dialog)
+              // ON-DEVICE trust badge (opens dialog)
               GestureDetector(
                 onTap: () {
                   HapticFeedback.lightImpact();
-                  showDialog(
+                  showDialog<void>(
                     context: context,
                     builder: (_) => const TrustDialog(),
                   );
                 },
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: c.green.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
@@ -135,7 +134,7 @@ class NeoAppBar extends StatelessWidget implements PreferredSizeWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'AIR-GAPPED',
+                        'ON-DEVICE',
                         style: NeoTheme.fontMono(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
@@ -174,7 +173,9 @@ class NeoAppBar extends StatelessWidget implements PreferredSizeWidget {
                       ],
                     ),
                     child: Icon(
-                      isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                      isDark
+                          ? Icons.light_mode_rounded
+                          : Icons.dark_mode_rounded,
                       size: 18,
                       color: isDark ? const Color(0xFFFBBF24) : c.textPrimary,
                     ),

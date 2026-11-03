@@ -1,41 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:leaklens_engine/leaklens_engine.dart';
 
-/// Severity levels for detected credential leaks.
-enum Severity {
-  high,
-  medium,
-  low;
+// The engine owns the immutable data model. The app only adds presentation
+// concerns, so there is exactly one definition of Finding and Severity.
+export 'package:leaklens_engine/leaklens_engine.dart'
+    show Finding, RuleFailure, ScanResult, ScanSource, Severity;
 
-  String get label {
-    switch (this) {
-      case Severity.high:
-        return 'HIGH';
-      case Severity.medium:
-        return 'MEDIUM';
-      case Severity.low:
-        return 'LOW';
-    }
-  }
-
+/// Presentation-only mapping for engine severities.
+///
+/// Kept out of the engine so it stays free of Flutter imports.
+extension SeverityPresentation on Severity {
   Color get color {
     switch (this) {
       case Severity.high:
-        return const Color(0xFFF85149); // Terminal alert red
+        return const Color(0xFFF43F5E);
       case Severity.medium:
-        return const Color(0xFFD29922); // Terminal warning amber
+        return const Color(0xFFF59E0B);
       case Severity.low:
-        return const Color(0xFF58A6FF); // Terminal info blue
+        return const Color(0xFF38BDF8);
     }
   }
 
   Color get backgroundColor {
     switch (this) {
       case Severity.high:
-        return const Color(0x26F85149);
+        return const Color(0x26F43F5E);
       case Severity.medium:
-        return const Color(0x26D29922);
+        return const Color(0x26F59E0B);
       case Severity.low:
-        return const Color(0x2658A6FF);
+        return const Color(0x2638BDF8);
     }
   }
 
@@ -49,78 +42,4 @@ enum Severity {
         return Icons.info_outline_rounded;
     }
   }
-}
-
-/// A credential leak finding detected by LeakLens.
-class Finding {
-  final String type;
-  final String matchedText;
-  final String redactedText;
-  final int lineNumber;
-  final Severity severity;
-  final String explanation;
-  final int startIndex;
-  final int endIndex;
-  final String? contextLine;
-
-  const Finding({
-    required this.type,
-    required this.matchedText,
-    required this.redactedText,
-    required this.lineNumber,
-    required this.severity,
-    required this.explanation,
-    required this.startIndex,
-    required this.endIndex,
-    this.contextLine,
-  });
-
-  /// Factory helper that automatically redacts the secret with the 4-prefix/4-suffix mask.
-  factory Finding.create({
-    required String type,
-    required String matchedText,
-    required int lineNumber,
-    required Severity severity,
-    required String explanation,
-    required int startIndex,
-    required int endIndex,
-    String? contextLine,
-  }) {
-    final redacted = redactSnippet(matchedText);
-    return Finding(
-      type: type,
-      matchedText: matchedText,
-      redactedText: redacted,
-      lineNumber: lineNumber,
-      severity: severity,
-      explanation: explanation,
-      startIndex: startIndex,
-      endIndex: endIndex,
-      contextLine: contextLine,
-    );
-  }
-
-  /// Redacts a string by preserving only the first 4 and last 4 characters,
-  /// masking the remainder with bullet points (•).
-  static String redactSnippet(String text) {
-    if (text.isEmpty) return '••••••••';
-    if (text.length <= 8) {
-      if (text.length <= 4) {
-        return '••••••••';
-      }
-      final prefix = text.substring(0, 1);
-      final suffix = text.substring(text.length - 1);
-      final bullets = '•' * (text.length - 2);
-      return '$prefix$bullets$suffix';
-    }
-
-    final prefix = text.substring(0, 4);
-    final suffix = text.substring(text.length - 4);
-    final bullets = '•' * (text.length - 8);
-    return '$prefix$bullets$suffix';
-  }
-
-  @override
-  String toString() =>
-      'Finding($type, line $lineNumber, $severity: $redactedText)';
 }
