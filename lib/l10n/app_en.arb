@@ -1,0 +1,136 @@
+{
+  "@@locale": "en",
+  "appTitle": "LeakLens",
+  "statusIdleTitle": "AWAITING INPUT",
+  "statusIdleSubtitle": "Paste text or import a screenshot to scan",
+  "statusScanningTitle": "SCANNING…",
+  "statusScanningSubtitle": "Matching credential patterns on-device",
+  "statusCleanTitle": "NO SECRETS DETECTED",
+  "statusCleanSubtitle": "No known credential pattern matched this text",
+  "statusPartialTitle": "PARTIAL SCAN",
+  "statusPartialSubtitle": "Only the first {count} characters were scanned",
+  "@statusPartialSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statusDetectedTitle": "{count, plural, =1{1 SECRET DETECTED} other{{count} SECRETS DETECTED}}",
+  "@statusDetectedTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statusDetectedSubtitle": "Mask or revoke before sharing",
+  "statusErrorTitle": "SCAN INCOMPLETE",
+  "statusErrorSubtitle": "No verdict was produced. Try scanning again.",
+  "errorEmptyInput": "Paste or import text to scan.",
+  "errorInputTooLarge": "That text is too large to scan safely.",
+  "errorScanFailed": "The on-device scan could not complete.",
+  "copyRedactedSuccess": "Redacted copy saved to clipboard",
+  "redactAll": "REDACT ALL",
+  "copyRedacted": "COPY REDACTED",
+  "copyRedactedDocument": "Copy redacted document",
+  "copyRedactedSnippet": "Copy redacted snippet",
+  "redactedSnippetCopied": "Redacted snippet copied",
+  "noCredentialsTitle": "NO CREDENTIALS DETECTED",
+  "noCredentialsBody": "Scanned with AWS, GitHub, Google, Stripe, Slack, JWT, database URI, PEM and entropy detectors.",
+  "ocrExtractedTitle": "REDACTED OCR TEXT ({count} chars)",
+  "@ocrExtractedTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ocrRedactedNotice": "Every detected secret is masked in place. The raw OCR text is discarded.",
+  "scanAgain": "SCAN ANOTHER",
+  "loadInEditor": "LOAD IN EDITOR",
+  "loadRedactedInEditor": "LOAD REDACTED IN EDITOR",
+  "redactedNotice": "Secrets are masked in place. The original text is never copied.",
+  "lineLabel": "LINE {line}",
+  "@lineLabel": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "howToFix": "HOW TO FIX",
+  "hideFixSteps": "HIDE FIX STEPS",
+  "sourceLine": "SRC: {context}",
+  "@sourceLine": {
+    "placeholders": {
+      "context": {
+        "type": "String"
+      }
+    }
+  },
+  "detectedCount": "DETECTED ({count})",
+  "@detectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filterAll": "ALL",
+  "filterHigh": "HIGH",
+  "filterMedium": "MED",
+  "filterFindings": "Filter {label} findings",
+  "@filterFindings": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "samples": "SAMPLES",
+  "loadSample": "Load sample",
+  "paste": "PASTE",
+  "pasteFromClipboard": "Paste from clipboard",
+  "clearBuffer": "Clear buffer",
+  "clear": "CLEAR",
+  "bufferFileName": "buffer.txt",
+  "bufferHint": "Paste terminal logs, git diffs, curl commands, or .env files here…",
+  "charLineCount": "{characters} chars · {lines} lines",
+  "@charLineCount": {
+    "placeholders": {
+      "characters": {
+        "type": "int"
+      },
+      "lines": {
+        "type": "int"
+      }
+    }
+  },
+  "cameraInitializing": "Initializing on-device camera…",
+  "cameraPermissionRequired": "Camera permission is required to scan terminal screens.",
+  "cameraNoCamera": "No camera found. Import a screenshot from the gallery instead.",
+  "cameraInitFailed": "Unable to initialize the camera. You can still import a screenshot.",
+  "cameraCaptureFailed": "The photo could not be captured.",
+  "cameraOcrFailed": "On-device OCR could not read that image.",
+  "cameraGrantPermission": "GRANT PERMISSION",
+  "cameraAlignHint": "ALIGN TERMINAL OR SCREEN",
+  "cameraExtracting": "EXTRACTING TEXT",
+  "cameraExtractingSubtitle": "100% on-device · ML Kit · no upload",
+  "cameraImportOrSwitch": "Import or switch",
+  "cameraImportScreenshot": "Import Screenshot",
+  "cameraSwitchCamera": "Switch Camera",
+  "cameraToggleFlash": "Toggle flash",
+  "cameraCapture": "Capture and scan",
+  "cameraSwitch": "Switch camera",
+  "cameraImportImage": "Import image",
+  "cameraPreviewUnavailable": "Camera preview unavailable",
+  "cameraOcrFindings": "OCR FINDINGS ({count})",
+  "@cameraOcrFindings": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}
