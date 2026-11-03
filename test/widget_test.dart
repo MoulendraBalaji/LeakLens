@@ -1,35 +1,68 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leak_lens/main.dart';
+import 'package:leak_lens/providers/scan_providers.dart';
+import 'package:leak_lens/services/scan_service.dart';
+import 'package:leaklens_engine/leaklens_engine.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+final class _ImmediateScanService implements ScanService {
+  @override
+  Future<ScanResult> scan(
+    String text, {
+    ScanSource source = ScanSource.unknown,
+  }) async {
+    return LeakLensEngine().scan(
+      ScanRequest(text: SecretValue.fromString(text), source: source),
+    );
+  }
+}
+
+final class _FailingScanService implements ScanService {
+  @override
+  Future<ScanResult> scan(
+    String text, {
+    ScanSource source = ScanSource.unknown,
+  }) async {
+    throw const InputTooLargeFailure(length: 10, limit: 5);
+  }
+}
+
+Widget _app() {
+  return const ProviderScope(child: LeakLensApp());
+}
+
 void main() {
-  testWidgets('LeakLens App launches with refined UI',
-      (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const LeakLensApp());
+  testWidgets('LeakLens launches with the idle security posture', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await tester.pumpWidget(_app());
     await tester.pump();
 
-    // Brand + version badge
+    // Brand + version badge.
     expect(find.text('LeakLens'), findsOneWidget);
     expect(find.text('v1.1'), findsOneWidget);
-    expect(find.text('AIR-GAPPED'), findsOneWidget);
+    expect(find.text('ON-DEVICE'), findsOneWidget);
 
-    // Neo nav labels (also present as toolbar stickers — allow multiple)
+    // Navigation labels.
     expect(find.text('PASTE'), findsWidgets);
     expect(find.text('SCAN'), findsOneWidget);
 
-    // Default status
-    expect(find.text('SAFE TO PUSH'), findsOneWidget);
+    // An empty buffer is not a clean scan.
+    expect(find.text('AWAITING INPUT'), findsOneWidget);
+    expect(find.text('NO SECRETS DETECTED'), findsNothing);
 
-    // Theme toggle present
+    // Theme toggle present.
     expect(find.byTooltip('Toggle light / dark mode'), findsOneWidget);
   });
 
-  testWidgets('Theme toggle switches between dark and light',
-      (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const LeakLensApp());
+  testWidgets('theme toggle switches between dark and light', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await tester.pumpWidget(_app());
     await tester.pump();
 
     BuildContext appContext() => tester.element(find.text('LeakLens'));
@@ -42,5 +75,56 @@ void main() {
     await tester.tap(find.byTooltip('Toggle light / dark mode'));
     await tester.pumpAndSettle();
     expect(Theme.of(appContext()).brightness, Brightness.dark);
+  });
+
+  testWidgets('pasted secret is detected and the card shows only a mask', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          scanServiceProvider.overrideWithValue(_ImmediateScanService()),
+        ],
+        child: const LeakLensApp(),
+      ),
+    );
+    await tester.pump();
+
+    const raw = 'GITHUB_TOKEN=ghp_123456789012345678901234567890123456';
+    await tester.enterText(find.byType(TextField), raw);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 SECRET DETECTED'), findsOneWidget);
+
+    final snippet = tester.widget<SelectableText>(
+      find.byType(SelectableText).first,
+    );
+    expect(snippet.data, isNot(contains('ghp_')));
+    expect(snippet.data, contains('•'));
+  });
+
+  testWidgets('a failed scan is never presented as a clean result', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          scanServiceProvider.overrideWithValue(_FailingScanService()),
+        ],
+        child: const LeakLensApp(),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), 'some text');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    expect(find.text('SCAN INCOMPLETE'), findsOneWidget);
+    expect(find.text('NO SECRETS DETECTED'), findsNothing);
+    expect(find.text('AWAITING INPUT'), findsNothing);
   });
 }
