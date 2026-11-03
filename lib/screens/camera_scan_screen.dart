@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../l10n/gen/app_localizations.dart';
 import '../models/finding.dart';
 import '../providers/scan_providers.dart';
+import '../services/barcode_service.dart';
 import '../services/image_preprocessor.dart';
 import '../services/ocr_service.dart';
 import '../services/ocr_text_cleaner.dart';
@@ -48,7 +49,12 @@ enum _CameraIssue {
   initFailed,
   captureFailed,
   ocrFailed,
+  codeNotFound,
+  codeFailed,
 }
+
+/// What the next capture is interpreted as.
+enum _CaptureMode { text, code }
 
 class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     with WidgetsBindingObserver {
@@ -60,6 +66,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
   bool _isInitializingCamera = false;
   bool _isFlashOn = false;
   bool _isProcessing = false;
+  _CaptureMode _captureMode = _CaptureMode.text;
   _CameraIssue? _issue;
 
   final ImagePicker _imagePicker = ImagePicker();
@@ -108,6 +115,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
       unawaited(controller.dispose());
     }
     OcrService.instance.dispose();
+    BarcodeService.instance.dispose();
     super.dispose();
   }
 
@@ -290,6 +298,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     if (!mounted || _isProcessing) {
       return;
     }
+    final mode = _captureMode;
     setState(() {
       _isProcessing = true;
       _issue = null;
@@ -298,34 +307,64 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
 
     String? processedPath;
     try {
-      try {
-        processedPath = await ImagePreprocessor.enhanceForOcr(imagePath);
-      } catch (_) {
-        // Preprocessing is an accuracy boost, not a requirement.
-        processedPath = imagePath;
-      }
+      if (mode == _CaptureMode.code) {
+        final payloads = await BarcodeService.instance.decodeFromImagePath(
+          imagePath,
+        );
+        if (payloads.isEmpty) {
+          throw const _EmptyBarcodePayload();
+        }
+        // Payloads are scanned immediately and never rendered. Joining with
+        // newlines lets the engine treat each decoded code as its own line.
+        await ref
+            .read(ocrScanControllerProvider.notifier)
+            .scan(payloads.join('\n'), source: ScanSource.qr);
+      } else {
+        try {
+          processedPath = await ImagePreprocessor.enhanceForOcr(imagePath);
+        } catch (_) {
+          // Preprocessing is an accuracy boost, not a requirement.
+          processedPath = imagePath;
+        }
 
-      final rawText = await OcrService.instance.extractTextFromImagePath(
-        processedPath,
-      );
-      final cleaned = OcrTextCleaner.clean(rawText);
-      if (cleaned.trim().isEmpty) {
-        throw const _EmptyOcrText();
-      }
+        final rawText = await OcrService.instance.extractTextFromImagePath(
+          processedPath,
+        );
+        final cleaned = OcrTextCleaner.clean(rawText);
+        if (cleaned.trim().isEmpty) {
+          throw const _EmptyOcrText();
+        }
 
-      await ref
-          .read(ocrScanControllerProvider.notifier)
-          .scan(cleaned, source: ScanSource.ocr);
+        await ref
+            .read(ocrScanControllerProvider.notifier)
+            .scan(cleaned, source: ScanSource.ocr);
+      }
       if (!mounted) {
         return;
       }
       final state = ref.read(ocrScanControllerProvider);
       if (state.errorCode != null) {
+        setState(() {
+          _issue = mode == _CaptureMode.code
+              ? _CameraIssue.codeFailed
+              : _CameraIssue.ocrFailed;
+        });
+      }
+    } on _EmptyBarcodePayload {
+      if (mounted) {
+        setState(() => _issue = _CameraIssue.codeNotFound);
+      }
+    } on _EmptyOcrText {
+      if (mounted) {
         setState(() => _issue = _CameraIssue.ocrFailed);
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _issue = _CameraIssue.ocrFailed);
+        setState(() {
+          _issue = mode == _CaptureMode.code
+              ? _CameraIssue.codeFailed
+              : _CameraIssue.ocrFailed;
+        });
       }
     } finally {
       if (deleteSource) {
@@ -338,6 +377,18 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
         setState(() => _isProcessing = false);
       }
     }
+  }
+
+  void _setCaptureMode(_CaptureMode mode) {
+    if (_captureMode == mode || _isProcessing) {
+      return;
+    }
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      _captureMode = mode;
+      _issue = null;
+    });
+    ref.read(ocrScanControllerProvider.notifier).clear();
   }
 
   void _resetScan() {
@@ -418,6 +469,30 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
 
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: _modeTab(
+                  c: c,
+                  label: l10n.cameraModeText,
+                  icon: Icons.text_fields_rounded,
+                  mode: _CaptureMode.text,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _modeTab(
+                  c: c,
+                  label: l10n.cameraModeQr,
+                  icon: Icons.qr_code_scanner_rounded,
+                  mode: _CaptureMode.code,
+                ),
+              ),
+            ],
+          ),
+        ),
         Expanded(
           child: Container(
             margin: const EdgeInsets.fromLTRB(16, 10, 16, 12),
@@ -516,7 +591,9 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              l10n.cameraExtracting,
+                              _captureMode == _CaptureMode.code
+                                  ? l10n.cameraDecoding
+                                  : l10n.cameraExtracting,
                               style: NeoTheme.fontDisplay(
                                 fontSize: 17,
                                 color: c.textBright,
@@ -525,7 +602,9 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              l10n.cameraExtractingSubtitle,
+                              _captureMode == _CaptureMode.code
+                                  ? l10n.cameraDecodingSubtitle
+                                  : l10n.cameraExtractingSubtitle,
                               style: NeoTheme.fontMono(
                                 fontSize: 10.5,
                                 color: c.textSecondary,
@@ -649,7 +728,9 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          l10n.cameraImportScreenshot,
+                          _captureMode == _CaptureMode.code
+                              ? l10n.cameraImportImage
+                              : l10n.cameraImportScreenshot,
                           style: NeoTheme.fontSans(
                             fontSize: 13,
                             color: c.textBright,
@@ -721,6 +802,64 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     );
   }
 
+  Widget _modeTab({
+    required NeoColors c,
+    required String label,
+    required IconData icon,
+    required _CaptureMode mode,
+  }) {
+    final selected = _captureMode == mode;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        onTap: () => _setCaptureMode(mode),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? c.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? c.cyan.withValues(alpha: 0.6) : c.border,
+              width: 1.2,
+            ),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: c.shadow,
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15, color: selected ? c.cyan : c.textSecondary),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: NeoTheme.fontMono(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                    color: selected ? c.textBright : c.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildHudOverlay(AppLocalizations l10n) {
     final c = NeoColors.of(context);
     return IgnorePointer(
@@ -754,7 +893,9 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      l10n.cameraAlignHint,
+                      _captureMode == _CaptureMode.code
+                          ? l10n.cameraAlignCodeHint
+                          : l10n.cameraAlignHint,
                       style: NeoTheme.fontMono(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
@@ -924,14 +1065,20 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                       child: Row(
                         children: [
                           Icon(
-                            Icons.document_scanner_rounded,
+                            _captureMode == _CaptureMode.code
+                                ? Icons.qr_code_rounded
+                                : Icons.document_scanner_rounded,
                             size: 15,
                             color: c.cyan,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              l10n.ocrExtractedTitle(redactedDocument.length),
+                              _captureMode == _CaptureMode.code
+                                  ? l10n.qrDecodedTitle(redactedDocument.length)
+                                  : l10n.ocrExtractedTitle(
+                                      redactedDocument.length,
+                                    ),
                               style: NeoTheme.fontMono(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
@@ -987,7 +1134,9 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
             const SizedBox(height: 18),
             if (findings.isNotEmpty) ...[
               Text(
-                l10n.cameraOcrFindings(findings.length),
+                _captureMode == _CaptureMode.code
+                    ? l10n.cameraQrFindings(findings.length)
+                    : l10n.cameraOcrFindings(findings.length),
                 style: NeoTheme.fontSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
@@ -1042,6 +1191,10 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
         return l10n.cameraCaptureFailed;
       case _CameraIssue.ocrFailed:
         return l10n.cameraOcrFailed;
+      case _CameraIssue.codeNotFound:
+        return l10n.cameraCodeNotFound;
+      case _CameraIssue.codeFailed:
+        return l10n.cameraCodeFailed;
       case null:
         return null;
     }
@@ -1061,4 +1214,8 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
 
 final class _EmptyOcrText implements Exception {
   const _EmptyOcrText();
+}
+
+final class _EmptyBarcodePayload implements Exception {
+  const _EmptyBarcodePayload();
 }

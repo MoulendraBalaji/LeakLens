@@ -12,9 +12,12 @@ environment:
 # Network behaviour of every direct dependency:
 #   - leaklens_engine: local path package; no I/O, no network.
 #   - flutter_riverpod: state management only; no network.
-#   - google_mlkit_text_recognition: bundled on-device OCR model. The app code
-#     never invokes a network path; merged-manifest permissions are tracked in
-#     docs/AUDIT.md and will be stripped and asserted in Phase 2.
+#   - google_mlkit_text_recognition / google_mlkit_barcode_scanning: bundled
+#     on-device ML Kit models. Both plugins declare INTERNET transitively via
+#     ML Kit's datatransport artifact; the app manifest removes INTERNET and
+#     ACCESS_NETWORK_STATE with tools:node="remove" and
+#     tool/assert_apk_permissions.* fails the build if they return. App code
+#     never invokes a network path.
 #   - camera / image_picker: local camera and gallery access; no network.
 #   - permission_handler: OS permission prompts; no network.
 #   - shared_preferences: local key-value store for the theme preference only.
@@ -35,6 +38,7 @@ dependencies:
   permission_handler: 13.0.2
   image_picker: 1.2.3
   shared_preferences: 2.5.5
+  google_mlkit_barcode_scanning: 0.16.1
 
 dev_dependencies:
   flutter_test:

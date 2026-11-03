@@ -50,6 +50,18 @@ void main() {
       expect(manifest, contains('android:networkSecurityConfig='));
     });
 
+    test('does not request dynamic ML Kit model downloads', () {
+      expect(
+        manifest,
+        isNot(
+          matches(
+            RegExp(r'<meta-data[^>]*com\.google\.mlkit\.vision\.DEPENDENCIES'),
+          ),
+        ),
+        reason: 'Bundled models must not be fetched through Play Services',
+      );
+    });
+
     for (final variant in ['debug', 'profile']) {
       test('$variant build does not request INTERNET', () {
         final variantManifest = File(

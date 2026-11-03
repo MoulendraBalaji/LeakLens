@@ -507,6 +507,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OCR FINDINGS ({count})'**
   String cameraOcrFindings(int count);
+
+  /// No description provided for @cameraModeText.
+  ///
+  /// In en, this message translates to:
+  /// **'TEXT · OCR'**
+  String get cameraModeText;
+
+  /// No description provided for @cameraModeQr.
+  ///
+  /// In en, this message translates to:
+  /// **'QR · BARCODE'**
+  String get cameraModeQr;
+
+  /// No description provided for @cameraDecoding.
+  ///
+  /// In en, this message translates to:
+  /// **'DECODING CODE'**
+  String get cameraDecoding;
+
+  /// No description provided for @cameraDecodingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'100% on-device · ML Kit · no upload'**
+  String get cameraDecodingSubtitle;
+
+  /// No description provided for @cameraAlignCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'ALIGN QR CODE OR BARCODE'**
+  String get cameraAlignCodeHint;
+
+  /// No description provided for @cameraCodeNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No QR code or barcode could be read. Try again or import an image.'**
+  String get cameraCodeNotFound;
+
+  /// No description provided for @cameraCodeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'On-device decoding could not read that code.'**
+  String get cameraCodeFailed;
+
+  /// No description provided for @qrDecodedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'REDACTED CODE PAYLOAD ({count} chars)'**
+  String qrDecodedTitle(int count);
+
+  /// No description provided for @cameraQrFindings.
+  ///
+  /// In en, this message translates to:
+  /// **'CODE FINDINGS ({count})'**
+  String cameraQrFindings(int count);
 }
 
 class _AppLocalizationsDelegate

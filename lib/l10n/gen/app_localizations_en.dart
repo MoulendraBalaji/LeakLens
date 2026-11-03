@@ -248,4 +248,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String cameraOcrFindings(int count) {
     return 'OCR FINDINGS ($count)';
   }
+
+  @override
+  String get cameraModeText => 'TEXT · OCR';
+
+  @override
+  String get cameraModeQr => 'QR · BARCODE';
+
+  @override
+  String get cameraDecoding => 'DECODING CODE';
+
+  @override
+  String get cameraDecodingSubtitle => '100% on-device · ML Kit · no upload';
+
+  @override
+  String get cameraAlignCodeHint => 'ALIGN QR CODE OR BARCODE';
+
+  @override
+  String get cameraCodeNotFound =>
+      'No QR code or barcode could be read. Try again or import an image.';
+
+  @override
+  String get cameraCodeFailed => 'On-device decoding could not read that code.';
+
+  @override
+  String qrDecodedTitle(int count) {
+    return 'REDACTED CODE PAYLOAD ($count chars)';
+  }
+
+  @override
+  String cameraQrFindings(int count) {
+    return 'CODE FINDINGS ($count)';
+  }
 }

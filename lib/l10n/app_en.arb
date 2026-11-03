@@ -134,5 +134,28 @@
         "type": "int"
       }
     }
+  },
+  "cameraModeText": "TEXT · OCR",
+  "cameraModeQr": "QR · BARCODE",
+  "cameraDecoding": "DECODING CODE",
+  "cameraDecodingSubtitle": "100% on-device · ML Kit · no upload",
+  "cameraAlignCodeHint": "ALIGN QR CODE OR BARCODE",
+  "cameraCodeNotFound": "No QR code or barcode could be read. Try again or import an image.",
+  "cameraCodeFailed": "On-device decoding could not read that code.",
+  "qrDecodedTitle": "REDACTED CODE PAYLOAD ({count} chars)",
+  "@qrDecodedTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cameraQrFindings": "CODE FINDINGS ({count})",
+  "@cameraQrFindings": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

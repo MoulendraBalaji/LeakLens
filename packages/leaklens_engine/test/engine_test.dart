@@ -177,6 +177,23 @@ void main() {
     });
   });
 
+  group('scan sources', () {
+    test('QR payloads are scanned and redacted like any other source', () {
+      final result = LeakLensEngine().scan(
+        ScanRequest(
+          text: SecretValue.fromString(
+            'postgres://admin:S3cretP%40ss@db.internal:5432/prod',
+          ),
+          source: ScanSource.qr,
+        ),
+      );
+
+      expect(result.findings, isNotEmpty);
+      expect(result.redactedDocument, isNot(contains('S3cretP')));
+      expect(result.redactedDocument, contains(_mask));
+    });
+  });
+
   group('line handling', () {
     test('indexes CRLF documents correctly', () {
       final result = _scan('first\r\nsecond\r\n$_awsKey\r\nfourth');
