@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../l10n/gen/app_localizations.dart';
 import '../models/finding.dart';
+import '../services/secure_clipboard.dart';
 import '../theme/neo_theme.dart';
 
 /// Finding card with severity accent, masked snippet, and remediation steps.
@@ -24,7 +25,7 @@ class _FindingCardState extends State<FindingCard> {
 
   Future<void> _copyRedacted() async {
     unawaited(HapticFeedback.lightImpact());
-    await Clipboard.setData(ClipboardData(text: widget.finding.redactedText));
+    await SecureClipboard.copyRedacted(widget.finding.redactedText);
     if (!mounted) {
       return;
     }

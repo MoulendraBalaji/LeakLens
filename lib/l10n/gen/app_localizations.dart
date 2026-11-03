@@ -172,6 +172,18 @@ abstract class AppLocalizations {
   /// **'No verdict was produced. Try scanning again.'**
   String get statusErrorSubtitle;
 
+  /// No description provided for @privacyShieldTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'RECORDS SEALED'**
+  String get privacyShieldTitle;
+
+  /// No description provided for @privacyShieldSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'LeakLens hides its contents whenever it is not in the foreground.'**
+  String get privacyShieldSubtitle;
+
   /// No description provided for @errorEmptyInput.
   ///
   /// In en, this message translates to:

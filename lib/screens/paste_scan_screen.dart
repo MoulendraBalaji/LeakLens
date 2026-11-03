@@ -7,6 +7,7 @@ import 'package:leaklens_engine/leaklens_engine.dart';
 
 import '../l10n/gen/app_localizations.dart';
 import '../providers/scan_providers.dart';
+import '../services/secure_clipboard.dart';
 import '../theme/neo_theme.dart';
 import '../widgets/finding_card.dart';
 import '../widgets/status_banner.dart';
@@ -130,7 +131,7 @@ PASS src/index.test.ts (4 tests passed)
       return;
     }
     unawaited(HapticFeedback.lightImpact());
-    await Clipboard.setData(ClipboardData(text: redacted));
+    await SecureClipboard.copyRedacted(redacted);
     if (!mounted) {
       return;
     }

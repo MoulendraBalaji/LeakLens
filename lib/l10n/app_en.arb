@@ -27,6 +27,8 @@
   "statusDetectedSubtitle": "Mask or revoke before sharing",
   "statusErrorTitle": "SCAN INCOMPLETE",
   "statusErrorSubtitle": "No verdict was produced. Try scanning again.",
+  "privacyShieldTitle": "RECORDS SEALED",
+  "privacyShieldSubtitle": "LeakLens hides its contents whenever it is not in the foreground.",
   "errorEmptyInput": "Paste or import text to scan.",
   "errorInputTooLarge": "That text is too large to scan safely.",
   "errorScanFailed": "The on-device scan could not complete.",

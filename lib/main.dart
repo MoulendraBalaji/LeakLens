@@ -6,13 +6,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'l10n/gen/app_localizations.dart';
 import 'screens/home_screen.dart';
+import 'services/secure_clipboard.dart';
+import 'services/temp_file_janitor.dart';
 import 'theme/neo_theme.dart';
+import 'widgets/privacy_shield.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // No-network guarantee: prevent google_fonts from attempting runtime fetches.
   GoogleFonts.config.allowRuntimeFetching = false;
+
+  // Remove OCR temp files left behind by a previous crash or force-kill.
+  await TempFileJanitor.sweep();
 
   final prefs = await SharedPreferences.getInstance();
   final isDark = prefs.getBool('theme_dark') ?? true;
@@ -30,13 +36,30 @@ class LeakLensApp extends StatefulWidget {
   State<LeakLensApp> createState() => _LeakLensAppState();
 }
 
-class _LeakLensAppState extends State<LeakLensApp> {
+class _LeakLensAppState extends State<LeakLensApp> with WidgetsBindingObserver {
   late bool _isDark = widget.initialDark;
+  bool _isObscured = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _applySystemOverlay();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    SecureClipboard.cancelPendingClear();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final shouldObscure = state != AppLifecycleState.resumed;
+    if (shouldObscure != _isObscured) {
+      setState(() => _isObscured = shouldObscure);
+    }
   }
 
   void _applySystemOverlay() {
@@ -73,7 +96,12 @@ class _LeakLensAppState extends State<LeakLensApp> {
       themeMode: _isDark ? ThemeMode.dark : ThemeMode.light,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: HomeScreen(isDark: _isDark, onToggleTheme: _toggleTheme),
+      home: Stack(
+        children: [
+          HomeScreen(isDark: _isDark, onToggleTheme: _toggleTheme),
+          if (_isObscured) const Positioned.fill(child: PrivacyShield()),
+        ],
+      ),
     );
   }
 }

@@ -60,6 +60,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'No verdict was produced. Try scanning again.';
 
   @override
+  String get privacyShieldTitle => 'RECORDS SEALED';
+
+  @override
+  String get privacyShieldSubtitle =>
+      'LeakLens hides its contents whenever it is not in the foreground.';
+
+  @override
   String get errorEmptyInput => 'Paste or import text to scan.';
 
   @override
