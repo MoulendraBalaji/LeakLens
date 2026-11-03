@@ -2,18 +2,18 @@
 
 # 🛡️ LeakLens
 
-### **100% Air-Gapped, On-Device Credential Leak Detector & OCR Security Scanner**
+### **On-Device Credential Leak Detector & OCR Security Scanner**
 
 *Catch secrets, API keys, private keys, and high-entropy environment variables before they hit git history — directly from your camera, clipboard, or code diffs.*
 
 ---
 
-[![Flutter](https://img.shields.io/badge/Flutter-3.47.2-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
-[![Dart](https://img.shields.io/badge/Dart-3.13.2-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
-[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Air--Gapped-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MoulendraBalaji/LeakLens/releases)
-[![Security](https://img.shields.io/badge/Security-Zero%20Network%20Access-10B981?style=for-the-badge&logo=shield&logoColor=white)](#-air-gapped-security-architecture)
+[![Flutter](https://img.shields.io/badge/Flutter-3.44.6-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
+[![Dart](https://img.shields.io/badge/Dart-3.12.2-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20On--Device-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MoulendraBalaji/LeakLens/releases)
+[![Security](https://img.shields.io/badge/Security-No%20Upload%20Path-10B981?style=for-the-badge&logo=shield&logoColor=white)](#-on-device-security-architecture)
 [![ML Kit](https://img.shields.io/badge/ML%20Kit-On--Device%20OCR-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/ml-kit)
-[![Release](https://img.shields.io/badge/Release-v1.0-F43F5E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/MoulendraBalaji/LeakLens/releases/tag/v1.0)
+[![Release](https://img.shields.io/badge/Release-v1.1-F43F5E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/MoulendraBalaji/LeakLens/releases)
 
 <br/>
 
@@ -31,7 +31,7 @@
   - [3. Multi-Vendor Credential Detectors](#3-multi-vendor-credential-detectors)
   - [4. Non-Destructive In-Place Redaction](#4-non-destructive-in-place-redaction)
   - [5. Plain-English Threat Analysis](#5-plain-english-threat-analysis)
-- [Air-Gapped Security Architecture](#-air-gapped-security-architecture)
+- [On-Device Security Architecture](#-on-device-security-architecture)
 - [Design System & Aesthetics](#-design-system--aesthetics)
 - [Technical Architecture](#-technical-architecture)
 - [Supported Credential Signatures](#-supported-credential-signatures)
@@ -49,7 +49,7 @@
 
 Whether you are reviewing code on an external workstation, debugging terminal logs over a colleague's shoulder, or verifying your `.env` files before committing, **LeakLens catches hazardous credentials instantly**.
 
-Best of all: **LeakLens operates with zero cloud dependencies and zero internet permissions**. It is physically impossible for LeakLens to exfiltrate or log your sensitive tokens.
+Best of all: **LeakLens has no HTTP client, no telemetry, and no upload path**. Scanned text and images are processed entirely on your device.
 
 ```
 ┌─────────────────┐        ┌───────────────────────┐        ┌──────────────────────┐
@@ -103,21 +103,21 @@ Built-in heuristic parsers and verified regex engines specifically calibrated to
 - **Cryptographic Materials**: RSA, EC, DSA, and OpenSSH `-----BEGIN PRIVATE KEY-----` PEM blocks.
 - **Authentication**: Signed JSON Web Tokens (JWT) and RFC 6750 Bearer Tokens.
 
-### 4. Non-Destructive In-Place Redaction
+### 4. Non-Reversible In-Place Redaction
 Sharing code for debugging without leaking tokens is seamless:
-- Preserves the **first 4** and **last 4** characters of the token for identification purposes.
-- Replaces intermediate characters with unicode bullets (`••••••••`).
-- **1-Tap "Redact All"**: Instantly generates a clean, sanitized clone of the document directly to your system clipboard, preserving indentation, comments, and spacing.
+- Every character of a detected secret is replaced with a fixed mask (8, 12, or 16 bullets by rune length).
+- **No prefix or suffix is revealed**, so a shared snippet cannot be correlated or partially recovered.
+- **1-Tap "Redact All"**: Instantly generates a sanitized clone of the document directly to your system clipboard, preserving indentation, comments, and spacing.
 
 ```diff
 - DATABASE_URL=postgres://app_user:z9#kL2!vP0@xQ8^mC4&wR1@db.internal:5432/main
-+ DATABASE_URL=postgres://app_user:z9#k•••••••••••••wR1@db.internal:5432/main
++ DATABASE_URL=postgres://app_user:••••••••••••@db.internal:5432/main
 
 - AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
-+ AWS_ACCESS_KEY_ID=AKIA••••••••••••MPLE
++ AWS_ACCESS_KEY_ID=••••••••••••••••••••
 
 - STRIPE_SECRET_KEY=sk_test_51Abcdefghijklmnopqrstuvwx987654321
-+ STRIPE_SECRET_KEY=sk_t••••••••••••••••••••••••••••4321
++ STRIPE_SECRET_KEY=••••••••••••••••••••••••••••••••
 ```
 
 ### 5. Plain-English Threat Analysis
@@ -128,23 +128,21 @@ Every detected secret produces an actionable security brief explaining:
 
 ---
 
-## 🔒 Air-Gapped Security Architecture
+## 🔒 On-Device Security Architecture
 
-LeakLens was intentionally constructed with a strict zero-trust posture toward internet connectivity:
-
-```xml
-<!-- android/app/src/main/AndroidManifest.xml -->
-<!-- NOTE: android.permission.INTERNET is intentionally excluded.
-     LeakLens is 100% on-device and air-gapped. Zero network calls guaranteed. -->
-```
+LeakLens is built so that scan data has no outbound path:
 
 | Security Property | LeakLens Implementation |
 |:---|:---|
-| **Internet Access** | ❌ **Completely Absent** (`android.permission.INTERNET` removed from Manifest) |
-| **OCR Processing** | 💻 **Local Device Only** via Google ML Kit On-Device Vision Engine |
-| **Credential Analysis** | ⚙️ **In-Memory Dart Runtime** (zero disk caching of raw secrets) |
-| **Telemetry / Analytics** | 🚫 **Zero Tracking** (no Firebase Analytics, no Sentry, no Crashlytics) |
-| **Third-Party APIs** | 🌐 **Zero Remote Endpoints** |
+| **Network code** | ✅ **None** — no HTTP client, telemetry, or upload path in `lib/` |
+| **OCR Processing** | 💻 **Local Device Only** via the bundled Google ML Kit model |
+| **Credential Analysis** | ⚙️ **In-Memory Dart Runtime** (no database, no raw-secret persistence) |
+| **Redaction** | 🔒 **Non-reversible** fixed masks; no prefix/suffix reveal |
+| **Screenshots** | 🚫 **Blocked** by `FLAG_SECURE` on Android |
+| **Telemetry / Analytics** | 🚫 **None integrated** (no Firebase Analytics, Sentry, or Crashlytics) |
+| **Merged manifest** | ⚠️ `INTERNET` is currently pulled in by ML Kit's `datatransport` dependency. Removal and CI assertions are tracked as **C-01** in [`docs/AUDIT.md`](docs/AUDIT.md) and scheduled for Phase 2. |
+
+The merged release manifest is the source of truth for runtime permissions. `docs/AUDIT.md` records the exact provenance of every permission and the plan to strip network-capable transitive components before the next release.
 
 ---
 
@@ -164,7 +162,7 @@ LeakLens utilizes a custom-built design language blending **Google Pixel's human
   - **Code & Redacted Tokens**: `JetBrains Mono`
 - **Micro-Interactions**:
   - Translucent frosted glass bottom dock with backdrop blur filters.
-  - Pulsing real-time emerald beacon indicating air-gapped protection status.
+  - Pulsing real-time emerald beacon indicating on-device protection status.
   - Haptic feedback on security actions and clipboard copies.
   - Live animated severity count badges.
 
@@ -175,24 +173,32 @@ LeakLens utilizes a custom-built design language blending **Google Pixel's human
 ```
 lib/
 ├── dialogs/
-│   └── trust_dialog.dart        # Air-Gapped guarantee & security modal sheet
+│   └── trust_dialog.dart        # Security guarantees & audit summary
+├── l10n/                        # ARB strings + generated localizations
 ├── models/
-│   └── finding.dart             # Credential finding model, severity enum, and redaction logic
+│   └── finding.dart             # Engine model re-exports + severity presentation
+├── providers/
+│   └── scan_providers.dart      # Riverpod scan state, controllers, DI
 ├── screens/
-│   ├── camera_scan_screen.dart  # Camera viewfinder, flash control & ML Kit OCR pipeline
-│   ├── home_screen.dart         # Scaffold host with floating navigation dock & PageView
-│   └── paste_scan_screen.dart   # Interactive text editor, debounced audit, and preset samples
+│   ├── camera_scan_screen.dart  # Camera viewfinder & ML Kit OCR pipeline
+│   ├── home_screen.dart         # Scaffold host with navigation dock & PageView
+│   └── paste_scan_screen.dart   # Interactive buffer, debounced scan, presets
 ├── services/
-│   ├── ocr_service.dart         # Google ML Kit on-device text recognition wrapper
-│   ├── risk_explainer_service.dart # Blast radius & mitigation advice generator
-│   └── scanner_service.dart     # Regex matching, Shannon entropy, & redaction generator
+│   ├── image_preprocessor.dart  # Disposal-safe contrast/upscale pipeline
+│   ├── ocr_service.dart         # Google ML Kit on-device text recognition
+│   ├── ocr_text_cleaner.dart    # OCR artifact normalization
+│   └── scan_service.dart        # Isolate-backed engine adapter
 ├── theme/
-│   └── terminal_theme.dart      # OLED theme, typography system, and color tokens
+│   └── neo_theme.dart           # Theme, typography, and color tokens
 └── widgets/
-    ├── finding_card.dart        # Expandable finding card with severity pill and mitigation
-    ├── floating_nav_bar.dart    # Translucent glassmorphic floating dock
-    ├── status_banner.dart       # Reactive "Safe to Push" / alert header with counters
-    └── terminal_app_bar.dart    # App bar with pulsing air-gapped beacon & brand mark
+    ├── finding_card.dart        # Expandable redacted finding card
+    ├── neo_app_bar.dart         # App bar with protection beacon & brand mark
+    ├── neo_nav_bar.dart         # Floating navigation dock
+    └── status_banner.dart       # Scan posture: idle/scanning/clean/partial/error
+
+packages/leaklens_engine/        # Dependency-free pure-Dart detection engine
+├── lib/                         # Rules, redaction, overlap resolution, limits
+└── test/                        # 18 engine tests
 ```
 
 ---

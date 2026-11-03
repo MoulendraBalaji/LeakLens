@@ -1,0 +1,200 @@
+# LeakLens Architecture (Phase 1)
+
+This document describes the foundation delivered in Phase 1. It is the reference
+for later phases; if code and this document disagree, the code wins and this
+document must be corrected in the same commit.
+
+## 1. Layers
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Presentation (Flutter)                                       │
+│  screens/, widgets/, theme/, l10n/                           │
+│  - renders only redacted strings                             │
+│  - no detection logic, no regex, no raw-secret handling      │
+└───────────────────────────────┬──────────────────────────────┘
+                                │ ScanState / ScanController
+┌───────────────────────────────▼──────────────────────────────┐
+│ Application state (Riverpod)                                 │
+│  providers/scan_providers.dart                               │
+│  - paste session and OCR session are independent             │
+│  - generation counter discards stale results                 │
+└───────────────────────────────┬──────────────────────────────┘
+                                │ ScanService
+┌───────────────────────────────▼──────────────────────────────┐
+│ Service adapter (Flutter)                                    │
+│  services/scan_service.dart                                  │
+│  - IsolateScanService runs the engine via compute()          │
+│  - only masks and spans cross back                            │
+└───────────────────────────────┬──────────────────────────────┘
+                                │ ScanRequest / ScanResult
+┌───────────────────────────────▼──────────────────────────────┐
+│ Detection engine (pure Dart)                                 │
+│  packages/leaklens_engine                                    │
+│  - no Flutter, no I/O, no network, no clock, no globals      │
+│  - rules, redaction, overlap resolution, budgets             │
+└──────────────────────────────────────────────────────────────┘
+```
+
+The engine package is deliberately dependency-free. It can be tested with
+`dart test` and reused by a CLI or another host without Flutter.
+
+## 2. Engine invariants
+
+These are enforced by code and covered by `packages/leaklens_engine/test/`.
+
+1. **Raw secrets never leave the engine.**
+   - Input enters as `SecretValue`, which hides its value from `toString`.
+   - `Finding` stores only `redactedText`, a source span, rule metadata, and a
+     redacted context line.
+   - `ScanResult.redactedDocument` is a fully masked copy of the input.
+2. **Redaction is non-reversible.**
+   - `RedactionPolicy` emits a fixed 8, 12, or 16-bullet mask based on rune
+     length. No prefix, suffix, length class, or partial character is revealed.
+   - Block values preserve line breaks and indentation so pasted code stays
+     readable.
+3. **Spans are rune-safe.**
+   - `LineIndex` normalizes CRLF and expands spans that would split a surrogate
+     pair.
+4. **Overlaps are deterministic.**
+   - Overlapping findings merge by span union, then highest severity, then rule
+     priority, then span length, then rule id.
+5. **Scanning is bounded.**
+   - `ScanLimits` caps input size and per-rule time/match budgets.
+   - Oversized input is truncated and `ScanResult.truncated` is set; a truncated
+     scan is never presented as a clean verdict.
+   - A rule that exceeds its budget is isolated and reported as `RuleFailure`
+     instead of aborting the scan.
+6. **Failures are typed.**
+   - `ScanFailure` subclasses carry stable codes (`empty_input`,
+     `input_too_large`, `scan_failed`, …) and never contain raw input or
+     exception text.
+
+## 3. Data flow
+
+### Paste / buffer
+
+```
+TextField (raw text, in memory only)
+  → 300 ms debounce
+  → ScanController.scan(text, source: paste)
+  → IsolateScanService.scan
+  → LeakLensEngine.scan (background isolate)
+  → ScanResult (masks only)
+  → ScanState.result
+  → StatusBanner + FindingCard + redacted document
+```
+
+The `TextField` keeps the raw input for editing. That is the only place raw
+text is retained, and it is released when the screen is disposed. Copy actions
+copy `ScanResult.redactedDocument`, never the controller text.
+
+### Camera / OCR
+
+```
+CameraController.takePicture() or ImagePicker.pickImage()
+  → ImagePreprocessor.enhanceForOcr (temp PNG, disposed in finally)
+  → OcrService.extractTextFromImagePath (raw OCR text, local variable only)
+  → OcrTextCleaner.clean
+  → ScanController.scan(text, source: ocr) on ocrScanControllerProvider
+  → ScanResult (masks only)
+  → delete captured image + preprocessed temp file in finally
+```
+
+Raw OCR text is never rendered, logged, or stored. The camera page shows only
+`ScanResult.redactedDocument`. Camera captures and gallery cache copies are
+deleted after OCR; preprocessing temp files are deleted in a `finally` block.
+
+The camera controller is released when the app is paused/inactive and when the
+camera tab is not the visible tab (`CameraScanScreen.isActive`).
+
+## 4. Security model
+
+| Concern | Phase 1 control |
+|---|---|
+| Raw secret persistence | No database, no file writes, no shared preferences for scan data |
+| Logging | No `print`/`debugPrint` in `lib/`; exceptions are mapped to codes |
+| Screenshots | `FLAG_SECURE` on Android `MainActivity` |
+| Clipboard | Only redacted documents/snippets are copied |
+| Temp images | Captures and preprocessing temp files deleted in `finally` |
+| Gallery picks | App-cache copies deleted after OCR |
+| Stale results | Generation counter in `ScanController`; `clear()` invalidates in-flight scans |
+| False "clean" verdicts | `StatusBanner` has explicit idle, scanning, clean, partial, and error states |
+| Cross-source mixups | Paste and OCR scans use separate providers |
+| OCR lifetime | `OcrService.dispose()` is called when the camera screen is disposed |
+
+Known gap (tracked as **C-01** in `docs/AUDIT.md`): the merged release manifest
+still contains `INTERNET`/`ACCESS_NETWORK_STATE` from ML Kit's `datatransport`
+dependency. The app code has no network path, but permission removal and CI
+assertions are Phase 2 work. No user-facing text claims that the permission is
+absent.
+
+## 5. State model
+
+`ScanState` is immutable:
+
+| Field | Meaning |
+|---|---|
+| `result` | Latest completed `ScanResult`, or `null` |
+| `isScanning` | An isolate scan is in flight |
+| `errorCode` | Stable failure code, or `null` |
+
+Derived getters: `findings`, `hasFindings`, `isTruncated`, `scannedCharacters`,
+`hasError`.
+
+`ScanController.scan` increments a generation counter before starting. A result
+is committed only if its generation is still current, so an older keystroke can
+never overwrite a newer one.
+
+## 6. Dependencies
+
+All direct dependencies are pinned exactly. Each one is local-only:
+
+| Dependency | Purpose | Network behavior |
+|---|---|---|
+| `leaklens_engine` | Detection engine (path package) | None; pure Dart |
+| `flutter_riverpod` | DI and state | None |
+| `google_mlkit_text_recognition` | Bundled on-device OCR | No app-initiated network path |
+| `camera` | Camera preview/capture | None |
+| `image_picker` | Gallery import | None |
+| `permission_handler` | OS permission prompts | None |
+| `shared_preferences` | Theme preference only | None |
+| `google_fonts` | Typography | Runtime fetching disabled in `main.dart` |
+| `intl` | Localization | None |
+
+`intl` is pinned to `0.20.2` because `flutter_localizations` pins that version in
+the current Flutter SDK. Changing it breaks version solving.
+
+## 7. Verification
+
+Run from a path without spaces (the Flutter/Dart native-assets hook currently
+fails when the project path contains spaces):
+
+```powershell
+dart format --set-exit-if-changed lib test packages/leaklens_engine/lib packages/leaklens_engine/test
+flutter analyze
+flutter test
+cd packages/leaklens_engine
+dart analyze
+dart test
+```
+
+Phase 1 results:
+
+- `flutter analyze`: no issues
+- `flutter test`: 14/14 passing
+- engine `dart analyze`: no issues
+- engine `dart test`: 18/18 passing
+
+## 8. Unverified in this environment
+
+- Camera permission flow, preview lifecycle, ML Kit inference, and memory
+  behavior on a real Android device (no `adb`/emulator available).
+- iOS build and camera behavior (no macOS/Xcode).
+- Release APK build from the original space-containing project path. Tests and
+  analysis pass through a space-free junction, but Gradle resolves the original
+  path and the `objective_c` native-assets hook fails. A real copy of the repo
+  at a space-free path is required to verify the APK build.
+- Actual network egress. No packet capture was performed; the merged manifest
+  permission is documented, but runtime traffic was not observed.
+- Production signing (the current release artifact is debug-signed).
