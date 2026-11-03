@@ -1,4 +1,4 @@
-# LeakLens Architecture (Phases 1–2)
+# LeakLens Architecture (Phases 1-3)
 
 This document describes the foundation delivered in Phase 1. It is the reference
 for later phases; if code and this document disagree, the code wins and this
@@ -108,6 +108,39 @@ deleted after OCR; preprocessing temp files are deleted in a `finally` block.
 The camera controller is released when the app is paused/inactive and when the
 camera tab is not the visible tab (`CameraScanScreen.isActive`).
 
+### Camera / QR and barcode
+
+```
+CameraController.takePicture() or ImagePicker.pickImage()
+  → BarcodeService.decodeFromImagePath (raw payloads, local variable only)
+  → payloads joined with newlines
+  → ScanController.scan(text, source: qr) on ocrScanControllerProvider
+  → ScanResult (masks only)
+  → delete captured image in finally
+```
+
+QR/barcode mode shares the camera page and the `ocrScanControllerProvider`, but
+uses `ScanSource.qr` and never runs OCR preprocessing. Decoded payloads are raw
+secret material: they are passed straight to the engine, and the results view
+renders only the redacted document. A code that decodes to nothing shows an
+explicit “no code read” state rather than a clean verdict.
+
+### AR overlay
+
+A live AR-style overlay (drawing a box around a detected code on the preview)
+is **not implemented**. The current flow captures a still, decodes it, and
+deletes it. A frame-stream overlay would require:
+
+- `CameraController.startImageStream` plus per-frame nv21 → ML Kit conversion,
+- a second isolate or throttling policy to avoid dropping preview frames, and
+- a retention policy proving raw frames are never buffered beyond one frame.
+
+Without an Android device to measure thermals and frame times, shipping that
+pipeline would be an unverified performance and privacy risk. It is deferred
+and documented rather than claimed. The still-capture flow already satisfies
+the functional requirement: point the camera at a QR code or barcode and read
+the redacted result.
+
 ## 4. Security model
 
 | Concern | Control |
@@ -118,7 +151,8 @@ camera tab is not the visible tab (`CameraScanScreen.isActive`).
 | App-switcher preview | Opaque `PrivacyShield` whenever the app is not resumed |
 | Clipboard | Only redacted text is copied; `SecureClipboard` clears it after 45 seconds if unchanged |
 | Temp images | Captures and preprocessing temp files deleted in `finally`; stale files swept at startup |
-| Gallery picks | App-cache copies deleted after OCR |
+| Gallery picks | App-cache copies deleted after OCR or code decoding |
+| Decoded codes | Payloads scanned immediately; only the redacted document is rendered; no copy action exposes raw payloads |
 | Stale results | Generation counter in `ScanController`; `clear()` invalidates in-flight scans |
 | False "clean" verdicts | `StatusBanner` has explicit idle, scanning, clean, partial, and error states |
 | Cross-source mixups | Paste and OCR scans use separate providers |
@@ -158,6 +192,7 @@ All direct dependencies are pinned exactly. Each one is local-only:
 | `leaklens_engine` | Detection engine (path package) | None; pure Dart |
 | `flutter_riverpod` | DI and state | None |
 | `google_mlkit_text_recognition` | Bundled on-device OCR | No app-initiated network path |
+| `google_mlkit_barcode_scanning` | Bundled on-device QR/barcode decoding | No app-initiated network path; manifest strips ML Kit's transitive INTERNET permission |
 | `camera` | Camera preview/capture | None |
 | `image_picker` | Gallery import | None |
 | `permission_handler` | OS permission prompts | None |
@@ -202,10 +237,28 @@ Phase 2 results:
   `usesCleartextTraffic=false`, and both backup/network config resources
 - the release artifact is still debug-signed
 
+Phase 3 results:
+
+- `flutter analyze`: no issues
+- `flutter test`: 25/25 passing (new manifest policy check)
+- engine `dart analyze`: no issues
+- engine `dart test`: 19/19 passing (new QR source test)
+- `flutter build apk --debug` and `flutter build apk --release` both succeed
+  from a space-free copy of the repository
+- release APK permission dump still contains only `CAMERA` and the AndroidX
+  dynamic-receiver permission; `tool/assert_apk_permissions.ps1` passes
+- the merged manifest has no `com.google.mlkit.vision.DEPENDENCIES` entry; ML
+  Kit OCR and barcode models are bundled via `com.google.mlkit:*` artifacts
+- release APK size grew from 87.7 MB to 102.3 MB because the bundled barcode
+  model is now packaged
+- the release artifact is still debug-signed
+
 ## 8. Unverified in this environment
 
-- Camera permission flow, preview lifecycle, ML Kit inference, and memory
-  behavior on a real Android device (no `adb`/emulator available).
+- Camera permission flow, preview lifecycle, ML Kit OCR/barcode inference, and
+  memory/thermal behavior on a real Android device (no `adb`/emulator).
+- QR and barcode decoding accuracy across formats, lighting, and screen types.
+- Live AR overlay; deferred as documented in §3 and not claimed.
 - iOS build and camera behavior (no macOS/Xcode).
 - Building directly from the original OneDrive path that contains spaces. The
   `objective_c` native-assets hook splits the path and fails; a real copy at a
