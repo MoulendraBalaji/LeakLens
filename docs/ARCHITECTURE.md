@@ -185,16 +185,20 @@ Phase 1 results:
 - `flutter test`: 14/14 passing
 - engine `dart analyze`: no issues
 - engine `dart test`: 18/18 passing
+- `flutter build apk --debug` and `flutter build apk --release` both succeed
+  from a space-free copy of the repository
+- release APK permission dump confirms `INTERNET` and
+  `ACCESS_NETWORK_STATE` are still present (tracked as C-01); the release
+  artifact is debug-signed
 
 ## 8. Unverified in this environment
 
 - Camera permission flow, preview lifecycle, ML Kit inference, and memory
   behavior on a real Android device (no `adb`/emulator available).
 - iOS build and camera behavior (no macOS/Xcode).
-- Release APK build from the original space-containing project path. Tests and
-  analysis pass through a space-free junction, but Gradle resolves the original
-  path and the `objective_c` native-assets hook fails. A real copy of the repo
-  at a space-free path is required to verify the APK build.
+- Building directly from the original OneDrive path that contains spaces. The
+  `objective_c` native-assets hook splits the path and fails; a real copy at a
+  space-free path (used above) is required in this environment.
 - Actual network egress. No packet capture was performed; the merged manifest
   permission is documented, but runtime traffic was not observed.
 - Production signing (the current release artifact is debug-signed).
