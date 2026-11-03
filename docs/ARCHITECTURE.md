@@ -1,4 +1,4 @@
-# LeakLens Architecture (Phase 1)
+# LeakLens Architecture (Phases 1–2)
 
 This document describes the foundation delivered in Phase 1. It is the reference
 for later phases; if code and this document disagree, the code wins and this
@@ -110,24 +110,27 @@ camera tab is not the visible tab (`CameraScanScreen.isActive`).
 
 ## 4. Security model
 
-| Concern | Phase 1 control |
+| Concern | Control |
 |---|---|
 | Raw secret persistence | No database, no file writes, no shared preferences for scan data |
-| Logging | No `print`/`debugPrint` in `lib/`; exceptions are mapped to codes |
+| Logging | No `print`/`debugPrint` in `lib/`; exceptions are mapped to codes; policy test fails on new calls |
 | Screenshots | `FLAG_SECURE` on Android `MainActivity` |
-| Clipboard | Only redacted documents/snippets are copied |
-| Temp images | Captures and preprocessing temp files deleted in `finally` |
+| App-switcher preview | Opaque `PrivacyShield` whenever the app is not resumed |
+| Clipboard | Only redacted text is copied; `SecureClipboard` clears it after 45 seconds if unchanged |
+| Temp images | Captures and preprocessing temp files deleted in `finally`; stale files swept at startup |
 | Gallery picks | App-cache copies deleted after OCR |
 | Stale results | Generation counter in `ScanController`; `clear()` invalidates in-flight scans |
 | False "clean" verdicts | `StatusBanner` has explicit idle, scanning, clean, partial, and error states |
 | Cross-source mixups | Paste and OCR scans use separate providers |
 | OCR lifetime | `OcrService.dispose()` is called when the camera screen is disposed |
+| Network | `INTERNET` and `ACCESS_NETWORK_STATE` removed from every merged manifest with `tools:node="remove"` |
+| Audio/storage | `RECORD_AUDIO` and legacy storage permissions removed from every merged manifest |
+| Backup | `allowBackup="false"`, `fullBackupContent="false"`, and exclusion rules for cloud backup and device transfer |
+| Cleartext | `usesCleartextTraffic="false"` plus a deny-cleartext network security config |
 
-Known gap (tracked as **C-01** in `docs/AUDIT.md`): the merged release manifest
-still contains `INTERNET`/`ACCESS_NETWORK_STATE` from ML Kit's `datatransport`
-dependency. The app code has no network path, but permission removal and CI
-assertions are Phase 2 work. No user-facing text claims that the permission is
-absent.
+Verified on the built release and debug APKs: only `CAMERA` and the AndroidX
+dynamic-receiver permission remain. `tool/assert_apk_permissions.ps1` (or the
+`.sh` equivalent) fails the build if a forbidden permission reappears.
 
 ## 5. State model
 
@@ -179,17 +182,25 @@ dart analyze
 dart test
 ```
 
-Phase 1 results:
+After building an APK, assert its permissions:
+
+```powershell
+.\tool\assert_apk_permissions.ps1 -Apk build\app\outputs\flutter-apk\app-release.apk
+```
+
+Phase 2 results:
 
 - `flutter analyze`: no issues
-- `flutter test`: 14/14 passing
+- `flutter test`: 24/24 passing
 - engine `dart analyze`: no issues
 - engine `dart test`: 18/18 passing
 - `flutter build apk --debug` and `flutter build apk --release` both succeed
   from a space-free copy of the repository
-- release APK permission dump confirms `INTERNET` and
-  `ACCESS_NETWORK_STATE` are still present (tracked as C-01); the release
-  artifact is debug-signed
+- release and debug permission dumps contain only `CAMERA` and the AndroidX
+  dynamic-receiver permission; `tool/assert_apk_permissions.ps1` passes for both
+- merged manifest confirms `allowBackup=false`, `fullBackupContent=false`,
+  `usesCleartextTraffic=false`, and both backup/network config resources
+- the release artifact is still debug-signed
 
 ## 8. Unverified in this environment
 
@@ -199,6 +210,6 @@ Phase 1 results:
 - Building directly from the original OneDrive path that contains spaces. The
   `objective_c` native-assets hook splits the path and fails; a real copy at a
   space-free path (used above) is required in this environment.
-- Actual network egress. No packet capture was performed; the merged manifest
-  permission is documented, but runtime traffic was not observed.
+- Runtime network egress. No packet capture was performed; the OS now has no
+  INTERNET permission to grant, but traffic was not observed on a device.
 - Production signing (the current release artifact is debug-signed).
