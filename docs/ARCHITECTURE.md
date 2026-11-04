@@ -1,4 +1,4 @@
-# LeakLens Architecture (Phases 1-3)
+# LeakLens Architecture (Phases 1-4)
 
 This document describes the foundation delivered in Phase 1. It is the reference
 for later phases; if code and this document disagree, the code wins and this
@@ -150,6 +150,9 @@ the redacted result.
 | Screenshots | `FLAG_SECURE` on Android `MainActivity` |
 | App-switcher preview | Opaque `PrivacyShield` whenever the app is not resumed |
 | Clipboard | Only redacted text is copied; `SecureClipboard` clears it after 45 seconds if unchanged |
+| SARIF export | Report contains rule metadata, severity, line, and span only; never the raw document, context line, masked text, or matched value |
+| Detector settings | Only rule IDs are stored in `SharedPreferences`; scan content is never written |
+| Zero-detector scans | The controller refuses to disable the last detector; `IsolateScanService` also falls back to the full catalogue if a set contains no known rule |
 | Temp images | Captures and preprocessing temp files deleted in `finally`; stale files swept at startup |
 | Gallery picks | App-cache copies deleted after OCR or code decoding |
 | Decoded codes | Payloads scanned immediately; only the redacted document is rendered; no copy action exposes raw payloads |
@@ -183,6 +186,26 @@ Derived getters: `findings`, `hasFindings`, `isTruncated`, `scannedCharacters`,
 is committed only if its generation is still current, so an older keystroke can
 never overwrite a newer one.
 
+`ruleSettingsProvider` holds the enabled detector IDs:
+
+| Field | Meaning |
+|---|---|
+| `Set<String>` | Rule IDs such as `aws.access_key_id` |
+
+It restores from `SharedPreferences` (`enabled_rule_ids_v1`), drops unknown IDs,
+ignores an empty stored set, refuses to disable the last active detector, and
+persists only IDs. `scanServiceProvider` watches it, so changing the selection
+rebuilds the service for the next scan while an in-flight scan keeps the rule set
+it started with.
+
+### Report export
+
+`ReportExporter.toSarif` converts a `ScanResult` into SARIF 2.1.0. Each result
+carries the rule ID, level, line, and span. `run.properties` carries
+`scannedCharacters`, `truncated`, and rule-failure codes. Nothing in the report
+is derived from raw input, so it is safe to copy to the clipboard through
+`SecureClipboard.copyReport` (same 45-second clear policy as redacted text).
+
 ## 6. Dependencies
 
 All direct dependencies are pinned exactly. Each one is local-only:
@@ -196,7 +219,7 @@ All direct dependencies are pinned exactly. Each one is local-only:
 | `camera` | Camera preview/capture | None |
 | `image_picker` | Gallery import | None |
 | `permission_handler` | OS permission prompts | None |
-| `shared_preferences` | Theme preference only | None |
+| `shared_preferences` | Theme preference and enabled detector IDs | None |
 | `google_fonts` | Typography | Runtime fetching disabled in `main.dart` |
 | `intl` | Localization | None |
 
@@ -252,6 +275,27 @@ Phase 3 results:
 - release APK size grew from 87.7 MB to 102.3 MB because the bundled barcode
   model is now packaged
 - the release artifact is still debug-signed
+
+Phase 4 results:
+
+- detector catalogue grew from 12 to 26 rules (OpenAI, Anthropic, Azure
+  Storage, Twilio, SendGrid, npm, PyPI, GitLab, Discord webhook, Telegram bot,
+  Shopify, DigitalOcean, Hugging Face, Groq)
+- `flutter analyze`: no issues
+- `flutter test`: 39/39 passing (SARIF export, detector settings, rule
+  filtering, and detector-catalogue widget checks added)
+- engine `dart analyze`: no issues
+- engine `dart test`: 19/19 passing; the token-family matrix covers every new
+  rule
+- `flutter build apk --debug` and `flutter build apk --release` both succeed
+  from a space-free copy of the repository
+- release APK is 102.8 MB; release and debug permission dumps still contain
+  only `CAMERA` and the AndroidX dynamic-receiver permission;
+  `tool/assert_apk_permissions.ps1` passes for both
+- the release artifact is still debug-signed
+- unverified on device: detector toggles across process death, clipboard SARIF
+  paste, and TalkBack announcements for the new switches (see
+  `docs/MANUAL_TESTS.md` §11–12)
 
 ## 8. Unverified in this environment
 

@@ -171,9 +171,56 @@ controls have labels; the result banner announces severity and count.
 2. Set font scale to 200% and rotate the device.
 
 Expected: the mode tabs, capture controls, and results remain reachable and do
-not overflow.
+not overflow. The results action row wraps instead of clipping.
 
-## 11. iOS (unverified here)
+## 11. Detector selection
+
+1. Open the **RULES** tab.
+
+Expected: every bundled detector is listed with its rule ID and severity, the
+header shows `N of N detectors active`, and a local-only privacy note is shown.
+
+2. Disable `AWS Access Key ID`, go to **PASTE**, and scan
+   `AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE`.
+
+Expected: no AWS finding is reported because that detector is off. Re-enable it
+and rescan; the finding returns.
+
+3. Try to disable every detector.
+
+Expected: the last switch cannot be turned off (the app must never scan with zero
+detectors and report a clean verdict).
+
+4. Force-stop and relaunch the app.
+
+Expected: the detector selection is restored. `adb shell run-as
+com.leaklens.leak_lens cat shared_prefs/*.xml` must contain rule IDs only, never
+scan text.
+
+## 12. SARIF export
+
+1. Scan a document with at least one finding and tap **COPY SARIF** on the
+   paste or camera results page.
+
+Expected: a floating confirmation appears and the clipboard contains a JSON
+SARIF 2.1.0 document.
+
+2. Paste the report into a text editor and search for the raw secret, the
+   redacted document, and the context line.
+
+Expected: none of them appear. Only rule metadata, severity, line, column/span,
+`scannedCharacters`, and `truncated` are present.
+
+3. Repeat with a truncated scan (paste more than the input cap).
+
+Expected: `"truncated": true` in the report; the UI still shows the partial-scan
+warning and never a clean verdict.
+
+4. Wait 45 seconds without copying anything else, then paste again.
+
+Expected: the clipboard is cleared (same policy as redacted text).
+
+## 13. iOS (unverified here)
 
 The same flows should be exercised on iOS once a macOS/Xcode environment is
 available. iOS uses `ImageFormatGroup.bgra8888` and has no `FLAG_SECURE`
