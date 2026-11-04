@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ system splash. The Bureau splash is paper in both modes so
+         the ink mark stays legible. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">@color/leaklens_paper</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/leaklens_splash_mark</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/leaklens_paper</item>
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+    </style>
+</resources>

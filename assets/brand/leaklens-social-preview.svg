@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="LeakLens — The Redaction Bureau">
+  <rect width="1280" height="640" fill="#F2EBDD" />
+  <rect x="460" y="140" width="4" height="360" fill="#A32A20" />
+  <g transform="translate(70 150) scale(0.332031)">
+    <g fill="none" stroke="#16120C" stroke-width="24" stroke-linecap="square">
+  <line x1="681.74" y1="610.00" x2="782.20" y2="668.00" />
+  <line x1="512.00" y1="708.00" x2="512.00" y2="824.00" />
+  <line x1="342.26" y1="610.00" x2="241.80" y2="668.00" />
+  <line x1="342.26" y1="414.00" x2="241.80" y2="356.00" />
+  <line x1="512.00" y1="316.00" x2="512.00" y2="200.00" />
+  <line x1="681.74" y1="414.00" x2="782.20" y2="356.00" />
+  </g>
+  <circle cx="512" cy="512" r="330" fill="none" stroke="#16120C" stroke-width="44" />
+  <circle cx="512" cy="512" r="178" fill="none" stroke="#A32A20" stroke-width="26" />
+  <path d="M150,470 H874 V554 H150 Z" fill="#A32A20" stroke="#16120C" stroke-width="20" />
+  </g>
+  <text x="510" y="270" font-family="Georgia, serif" font-size="100" font-weight="bold" fill="#16120C">LeakLens</text>
+  <text x="510" y="335" font-family="Consolas, monospace" font-size="28" font-weight="bold" letter-spacing="4" fill="#A32A20">THE REDACTION BUREAU</text>
+  <text x="510" y="390" font-family="Consolas, monospace" font-size="24" fill="#5E5343">ON-DEVICE CREDENTIAL SCANNER</text>
+  <text x="510" y="435" font-family="Consolas, monospace" font-size="20" fill="#8B7F6B">NO NETWORK · NO UPLOAD · NO RAW SECRETS</text>
+  <rect x="510" y="480" width="380" height="52" fill="none" stroke="#3E6B4F" stroke-width="3" />
+  <text x="528" y="514" font-family="Consolas, monospace" font-size="20" font-weight="bold" letter-spacing="3" fill="#3E6B4F">VERIFIED ON-DEVICE</text>
+  <rect x="510" y="598" width="710" height="2" fill="#16120C" opacity="0.35" />
+</svg>

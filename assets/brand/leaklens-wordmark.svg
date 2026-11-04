@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 400" width="1600" height="400" role="img" aria-label="LeakLens wordmark">
+  <g transform="translate(40 50) scale(0.292969)">
+    <g fill="none" stroke="#16120C" stroke-width="24" stroke-linecap="square">
+  <line x1="681.74" y1="610.00" x2="782.20" y2="668.00" />
+  <line x1="512.00" y1="708.00" x2="512.00" y2="824.00" />
+  <line x1="342.26" y1="610.00" x2="241.80" y2="668.00" />
+  <line x1="342.26" y1="414.00" x2="241.80" y2="356.00" />
+  <line x1="512.00" y1="316.00" x2="512.00" y2="200.00" />
+  <line x1="681.74" y1="414.00" x2="782.20" y2="356.00" />
+  </g>
+  <circle cx="512" cy="512" r="330" fill="none" stroke="#16120C" stroke-width="44" />
+  <circle cx="512" cy="512" r="178" fill="none" stroke="#A32A20" stroke-width="26" />
+  <path d="M150,470 H874 V554 H150 Z" fill="#A32A20" stroke="#16120C" stroke-width="20" />
+  </g>
+  <text x="390" y="215" font-family="Georgia, serif" font-size="140" font-weight="bold" fill="#16120C">LeakLens</text>
+  <text x="396" y="285" font-family="Consolas, monospace" font-size="30" font-weight="bold" letter-spacing="4" fill="#A32A20">THE REDACTION BUREAU</text>
+  <text x="396" y="335" font-family="Consolas, monospace" font-size="24" fill="#5E5343">ON-DEVICE CREDENTIAL SCANNER</text>
+</svg>
