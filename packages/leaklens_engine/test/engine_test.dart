@@ -88,6 +88,21 @@ void main() {
         'stripe.secret_key': 'sk_live_${'c' * 24}',
         'stripe.publishable_key': 'pk_test_${'d' * 24}',
         'jwt.token': _jwt,
+        'openai.api_key': 'sk-proj-${'e' * 40}',
+        'anthropic.api_key': 'sk-ant-${'f' * 24}',
+        'azure.storage_key': 'AccountKey=${'g' * 40}',
+        'twilio.api_key': 'SK${'a' * 32}',
+        'sendgrid.api_key': 'SG.${'h' * 22}.${'i' * 43}',
+        'npm.token': 'npm_${'j' * 36}',
+        'pypi.token': 'pypi-${'k' * 50}',
+        'gitlab.token': 'glpat-${'l' * 20}',
+        'discord.webhook':
+            'https://discord.com/api/webhooks/${'1' * 18}/${'m' * 50}',
+        'telegram.bot_token': '${'1' * 9}:${'n' * 35}',
+        'shopify.access_token': 'shpat_${'a' * 32}',
+        'digitalocean.token': 'dop_v1_${'b' * 64}',
+        'huggingface.token': 'hf_${'o' * 34}',
+        'groq.api_key': 'gsk_${'p' * 52}',
       };
 
       cases.forEach((ruleId, value) {
