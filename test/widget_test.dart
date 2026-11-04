@@ -68,15 +68,15 @@ void main() {
     await tester.pump();
 
     BuildContext appContext() => tester.element(find.text('LeakLens'));
-    expect(Theme.of(appContext()).brightness, Brightness.dark);
-
-    await tester.tap(find.byTooltip('Toggle light / dark mode'));
-    await tester.pumpAndSettle();
     expect(Theme.of(appContext()).brightness, Brightness.light);
 
     await tester.tap(find.byTooltip('Toggle light / dark mode'));
     await tester.pumpAndSettle();
     expect(Theme.of(appContext()).brightness, Brightness.dark);
+
+    await tester.tap(find.byTooltip('Toggle light / dark mode'));
+    await tester.pumpAndSettle();
+    expect(Theme.of(appContext()).brightness, Brightness.light);
   });
 
   testWidgets('pasted secret is detected and the card shows only a mask', (
@@ -151,5 +151,42 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(Switch), findsWidgets);
+  });
+
+  testWidgets('paste and catalogue layouts survive 360dp at 200% text', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          scanServiceProvider.overrideWithValue(_ImmediateScanService()),
+        ],
+        child: const LeakLensApp(),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.enterText(
+      find.byType(TextField),
+      'GITHUB_TOKEN=ghp_123456789012345678901234567890123456',
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('RULES'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 }

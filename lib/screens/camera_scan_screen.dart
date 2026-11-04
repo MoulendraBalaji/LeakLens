@@ -18,6 +18,7 @@ import '../services/ocr_text_cleaner.dart';
 import '../services/report_exporter.dart';
 import '../services/secure_clipboard.dart';
 import '../theme/neo_theme.dart';
+import '../widgets/bureau_motifs.dart';
 import '../widgets/finding_card.dart';
 import '../widgets/severity_filter_bar.dart';
 import '../widgets/status_banner.dart';
@@ -445,8 +446,8 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
         backgroundColor: c.surfaceAlt,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: c.green.withValues(alpha: 0.5), width: 1),
+          borderRadius: BorderRadius.circular(0),
+          side: BorderSide(color: c.green.withValues(alpha: 0.6), width: 1),
         ),
         content: Row(
           children: [
@@ -523,15 +524,8 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
             margin: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             decoration: BoxDecoration(
               color: Colors.black,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: c.border, width: 1.2),
-              boxShadow: [
-                BoxShadow(
-                  color: c.shadow,
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+              border: Border.all(color: c.border, width: 1.4),
+              boxShadow: [NeoTheme.hardShadow(c.shadow)],
             ),
             clipBehavior: Clip.hardEdge,
             child: Stack(
@@ -591,17 +585,8 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                         ),
                         decoration: BoxDecoration(
                           color: c.surface,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: c.cyan.withValues(alpha: 0.5),
-                            width: 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: c.cyan.withValues(alpha: 0.15),
-                              blurRadius: 20,
-                            ),
-                          ],
+                          border: Border.all(color: c.red, width: 1.4),
+                          boxShadow: [NeoTheme.hardShadow(c.shadow)],
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -611,7 +596,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                               height: 32,
                               child: CircularProgressIndicator(
                                 strokeWidth: 3,
-                                color: c.cyan,
+                                color: c.red,
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -671,40 +656,22 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                     width: 72,
                     height: 72,
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [c.cyan, c.green],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: c.cyan.withValues(alpha: 0.35),
-                          blurRadius: 18,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      color: c.surface,
+                      border: Border.all(color: c.border, width: 1.4),
+                      boxShadow: [NeoTheme.hardShadow(c.shadow)],
                     ),
-                    padding: const EdgeInsets.all(4),
+                    padding: const EdgeInsets.all(7),
                     child: Container(
+                      width: 58,
+                      height: 58,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: c.surface,
+                        color: c.red,
                       ),
-                      child: Center(
-                        child: Container(
-                          width: 50,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: c.cyan,
-                          ),
-                          child: const Icon(
-                            Icons.camera_alt_rounded,
-                            color: Colors.black,
-                            size: 26,
-                          ),
-                        ),
+                      child: Icon(
+                        Icons.camera_alt_rounded,
+                        color: c.surface,
+                        size: 26,
                       ),
                     ),
                   ),
@@ -716,17 +683,11 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                 icon: Container(
                   width: 48,
                   height: 48,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: c.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: c.border, width: 1.2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: c.shadow,
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    border: Border.all(color: c.border, width: 1.4),
+                    boxShadow: [NeoTheme.hardShadow(c.shadow)],
                   ),
                   child: Icon(
                     Icons.more_horiz_rounded,
@@ -805,23 +766,15 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
         child: Container(
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: active ? c.yellow.withValues(alpha: 0.2) : c.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: active ? c.yellow : c.border, width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: c.shadow,
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            color: active ? c.yellow.withValues(alpha: 0.12) : c.surface,
+            border: Border.all(color: active ? c.yellow : c.border, width: 1.4),
+            boxShadow: [NeoTheme.hardShadow(c.shadow)],
           ),
-          child: child,
+          child: Center(child: child),
         ),
       ),
     );
@@ -844,26 +797,22 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? c.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? c.cyan.withValues(alpha: 0.6) : c.border,
-              width: 1.2,
+            color: selected ? c.surface : c.surfaceAlt.withValues(alpha: 0.5),
+            border: Border(
+              top: BorderSide(
+                color: selected ? c.red : c.border,
+                width: selected ? 3 : 1,
+              ),
+              left: BorderSide(color: c.border, width: 1),
+              right: BorderSide(color: c.border, width: 1),
+              bottom: BorderSide(color: c.border, width: 1),
             ),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: c.shadow,
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
+            boxShadow: selected ? [NeoTheme.hardShadow(c.shadow)] : null,
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 15, color: selected ? c.cyan : c.textSecondary),
+              Icon(icon, size: 15, color: selected ? c.red : c.textSecondary),
               const SizedBox(width: 7),
               Flexible(
                 child: Text(
@@ -872,8 +821,8 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                   overflow: TextOverflow.ellipsis,
                   style: NeoTheme.fontMono(
                     fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.4,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
                     color: selected ? c.textBright : c.textSecondary,
                   ),
                 ),
@@ -901,10 +850,9 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(20),
+                  color: Colors.black.withValues(alpha: 0.7),
                   border: Border.all(
-                    color: c.cyan.withValues(alpha: 0.4),
+                    color: const Color(0xFFF2EBDD).withValues(alpha: 0.5),
                     width: 1,
                   ),
                 ),
@@ -914,18 +862,23 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                     Icon(
                       Icons.center_focus_strong_rounded,
                       size: 14,
-                      color: c.cyan,
+                      color: c.red,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      _captureMode == _CaptureMode.code
-                          ? l10n.cameraAlignCodeHint
-                          : l10n.cameraAlignHint,
-                      style: NeoTheme.fontMono(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: c.cyan,
-                        letterSpacing: 0.3,
+                    Flexible(
+                      child: Text(
+                        _captureMode == _CaptureMode.code
+                            ? l10n.cameraAlignCodeHint
+                            : l10n.cameraAlignHint,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: NeoTheme.fontMono(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFFF2EBDD),
+                          letterSpacing: 1,
+                        ),
                       ),
                     ),
                   ],
@@ -938,28 +891,27 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
               margin: const EdgeInsets.all(36),
               decoration: BoxDecoration(
                 border: Border.all(
-                  color: c.cyan.withValues(alpha: 0.25),
+                  color: c.red.withValues(alpha: 0.45),
                   width: 1,
                 ),
-                borderRadius: BorderRadius.circular(16),
               ),
               child: Stack(
                 children: [
-                  _cornerBracket(c.cyan, isTop: true, isLeft: true),
+                  _cornerBracket(c.red, isTop: true, isLeft: true),
                   Positioned(
                     top: 0,
                     right: 0,
-                    child: _cornerBracket(c.cyan, isTop: true, isLeft: false),
+                    child: _cornerBracket(c.red, isTop: true, isLeft: false),
                   ),
                   Positioned(
                     bottom: 0,
                     left: 0,
-                    child: _cornerBracket(c.cyan, isTop: false, isLeft: true),
+                    child: _cornerBracket(c.red, isTop: false, isLeft: true),
                   ),
                   Positioned(
                     bottom: 0,
                     right: 0,
-                    child: _cornerBracket(c.cyan, isTop: false, isLeft: false),
+                    child: _cornerBracket(c.red, isTop: false, isLeft: false),
                   ),
                 ],
               ),
@@ -1081,132 +1033,108 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
             const SizedBox(height: 14),
           ],
           if (result != null) ...[
-            Container(
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: c.border, width: 1.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: c.shadow,
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
+            BureauPaper(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.surfaceAlt,
+                      border: Border(
+                        bottom: BorderSide(color: c.border, width: 1),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _captureMode == _CaptureMode.code
+                              ? Icons.qr_code_rounded
+                              : Icons.document_scanner_rounded,
+                          size: 15,
+                          color: c.red,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _captureMode == _CaptureMode.code
+                                ? l10n.qrDecodedTitle(redactedDocument.length)
+                                : l10n.ocrExtractedTitle(
+                                    redactedDocument.length,
+                                  ),
+                            style: NeoTheme.fontMono(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: c.textSecondary,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: SelectableText(
+                      redactedDocument,
+                      style: NeoTheme.fontMono(
+                        fontSize: 12,
+                        height: 1.45,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                    decoration: BoxDecoration(
+                      color: c.surfaceAlt.withValues(alpha: 0.5),
+                      border: Border(
+                        top: BorderSide(color: c.border, width: 1),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.shield_rounded, size: 14, color: c.green),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            l10n.ocrRedactedNotice,
+                            style: NeoTheme.fontSans(
+                              fontSize: 11.5,
+                              height: 1.35,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.surfaceAlt,
-                        border: Border(
-                          bottom: BorderSide(color: c.border, width: 1),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _captureMode == _CaptureMode.code
-                                ? Icons.qr_code_rounded
-                                : Icons.document_scanner_rounded,
-                            size: 15,
-                            color: c.cyan,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _captureMode == _CaptureMode.code
-                                  ? l10n.qrDecodedTitle(redactedDocument.length)
-                                  : l10n.ocrExtractedTitle(
-                                      redactedDocument.length,
-                                    ),
-                              style: NeoTheme.fontMono(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: SelectableText(
-                        redactedDocument,
-                        style: NeoTheme.fontMono(
-                          fontSize: 12,
-                          height: 1.45,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                      decoration: BoxDecoration(
-                        color: c.surfaceAlt.withValues(alpha: 0.5),
-                        border: Border(
-                          top: BorderSide(color: c.border, width: 1),
-                        ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(Icons.shield_rounded, size: 14, color: c.green),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              l10n.ocrRedactedNotice,
-                              style: NeoTheme.fontSans(
-                                fontSize: 11.5,
-                                height: 1.35,
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
             const SizedBox(height: 18),
             if (findings.isNotEmpty) ...[
-              Row(
-                children: [
-                  Text(
-                    _captureMode == _CaptureMode.code
-                        ? l10n.cameraQrFindings(findings.length)
-                        : l10n.cameraOcrFindings(findings.length),
-                    style: NeoTheme.fontSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: c.textSecondary,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (filteredFindings.length != findings.length)
-                    Text(
-                      l10n.showingFiltered(
-                        filteredFindings.length,
-                        findings.length,
-                      ),
-                      style: NeoTheme.fontMono(
-                        fontSize: 10,
-                        color: c.textMuted,
-                      ),
-                    ),
-                ],
+              BureauSectionHeader(
+                label: _captureMode == _CaptureMode.code
+                    ? l10n.cameraQrFindings(findings.length)
+                    : l10n.cameraOcrFindings(findings.length),
+                trailing: filteredFindings.length != findings.length
+                    ? Text(
+                        l10n.showingFiltered(
+                          filteredFindings.length,
+                          findings.length,
+                        ),
+                        style: NeoTheme.fontMono(
+                          fontSize: 10,
+                          color: c.textMuted,
+                        ),
+                      )
+                    : null,
               ),
               const SizedBox(height: 8),
               SeverityFilterBar(
@@ -1232,9 +1160,13 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: c.red.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.red.withValues(alpha: 0.35), width: 1.1),
+        color: c.red.withValues(alpha: 0.06),
+        border: Border(
+          left: BorderSide(color: c.red, width: 4),
+          top: BorderSide(color: c.border, width: 1),
+          right: BorderSide(color: c.border, width: 1),
+          bottom: BorderSide(color: c.border, width: 1),
+        ),
       ),
       child: Row(
         children: [

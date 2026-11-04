@@ -10,6 +10,7 @@ import '../providers/scan_providers.dart';
 import '../services/report_exporter.dart';
 import '../services/secure_clipboard.dart';
 import '../theme/neo_theme.dart';
+import '../widgets/bureau_motifs.dart';
 import '../widgets/finding_card.dart';
 import '../widgets/severity_filter_bar.dart';
 import '../widgets/status_banner.dart';
@@ -162,8 +163,8 @@ PASS src/index.test.ts (4 tests passed)
         backgroundColor: c.surfaceAlt,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: c.green.withValues(alpha: 0.5), width: 1),
+          borderRadius: BorderRadius.circular(0),
+          side: BorderSide(color: c.green.withValues(alpha: 0.6), width: 1),
         ),
         content: Row(
           children: [
@@ -354,103 +355,74 @@ PASS src/index.test.ts (4 tests passed)
 
           const SizedBox(height: 14),
 
-          Container(
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: c.border, width: 1.2),
-              boxShadow: [
-                BoxShadow(
-                  color: c.shadow,
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
+          BureauPaper(
+            header: Row(
+              children: [
+                Container(width: 8, height: 8, color: c.red),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.bufferFileName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: NeoTheme.fontMono(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: c.textSecondary,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _textController,
+                    builder: (context, value, child) {
+                      final text = value.text;
+                      final lines = text.isEmpty
+                          ? 1
+                          : '\n'.allMatches(text).length + 1;
+                      return Text(
+                        l10n.charLineCount(text.length, lines),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: NeoTheme.fontMono(
+                          fontSize: 10.5,
+                          color: c.textMuted,
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ],
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.surfaceAlt,
-                      border: Border(
-                        bottom: BorderSide(color: c.border, width: 1),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: c.green,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          l10n.bufferFileName,
-                          style: NeoTheme.fontMono(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.textSecondary,
-                          ),
-                        ),
-                        const Spacer(),
-                        ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _textController,
-                          builder: (context, value, child) {
-                            final text = value.text;
-                            final lines = text.isEmpty
-                                ? 1
-                                : '\n'.allMatches(text).length + 1;
-                            return Text(
-                              l10n.charLineCount(text.length, lines),
-                              style: NeoTheme.fontMono(
-                                fontSize: 10.5,
-                                color: c.textMuted,
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextField(
-                    controller: _textController,
-                    maxLines: 8,
-                    minLines: 5,
-                    onChanged: _onTextChanged,
-                    enableSuggestions: false,
-                    autocorrect: false,
-                    smartDashesType: SmartDashesType.disabled,
-                    smartQuotesType: SmartQuotesType.disabled,
-                    keyboardType: TextInputType.multiline,
-                    style: NeoTheme.fontMono(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: c.textBright,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: l10n.bufferHint,
-                      hintStyle: NeoTheme.fontMono(
-                        fontSize: 12,
-                        color: c.textMuted.withValues(alpha: 0.6),
-                      ),
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.all(14),
-                    ),
-                  ),
-                ],
+            child: TextField(
+              controller: _textController,
+              maxLines: 8,
+              minLines: 5,
+              onChanged: _onTextChanged,
+              enableSuggestions: false,
+              autocorrect: false,
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
+              keyboardType: TextInputType.multiline,
+              style: NeoTheme.fontMono(
+                fontSize: 12.5,
+                height: 1.5,
+                color: c.textBright,
+              ),
+              decoration: InputDecoration(
+                hintText: l10n.bufferHint,
+                hintStyle: NeoTheme.fontMono(
+                  fontSize: 12,
+                  color: c.textMuted.withValues(alpha: 0.6),
+                ),
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.all(14),
               ),
             ),
           ),
@@ -463,27 +435,20 @@ PASS src/index.test.ts (4 tests passed)
           ],
 
           if (findings.isNotEmpty) ...[
-            Row(
-              children: [
-                Text(
-                  l10n.detectedCount(findings.length),
-                  style: NeoTheme.fontSans(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: c.textSecondary,
-                    letterSpacing: 0.4,
-                  ),
-                ),
-                const Spacer(),
-                if (filteredFindings.length != findings.length)
-                  Text(
-                    l10n.showingFiltered(
-                      filteredFindings.length,
-                      findings.length,
-                    ),
-                    style: NeoTheme.fontMono(fontSize: 10, color: c.textMuted),
-                  ),
-              ],
+            BureauSectionHeader(
+              label: l10n.detectedCount(findings.length),
+              trailing: filteredFindings.length != findings.length
+                  ? Text(
+                      l10n.showingFiltered(
+                        filteredFindings.length,
+                        findings.length,
+                      ),
+                      style: NeoTheme.fontMono(
+                        fontSize: 10,
+                        color: c.textMuted,
+                      ),
+                    )
+                  : null,
             ),
             const SizedBox(height: 8),
             SeverityFilterBar(
@@ -509,23 +474,13 @@ PASS src/index.test.ts (4 tests passed)
               padding: const EdgeInsets.all(28),
               decoration: BoxDecoration(
                 color: c.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: c.green.withValues(alpha: c.isDark ? 0.35 : 0.25),
-                  width: 1.2,
+                border: Border(
+                  left: BorderSide(color: c.green, width: 4),
+                  top: BorderSide(color: c.border, width: 1),
+                  right: BorderSide(color: c.border, width: 1),
+                  bottom: BorderSide(color: c.border, width: 1),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: c.green.withValues(alpha: 0.05),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                  BoxShadow(
-                    color: c.shadow,
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                boxShadow: [NeoTheme.hardShadow(c.shadow)],
               ),
               child: Column(
                 children: [
@@ -533,12 +488,7 @@ PASS src/index.test.ts (4 tests passed)
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color: c.green.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: c.green.withValues(alpha: 0.35),
-                        width: 1.2,
-                      ),
+                      border: Border.all(color: c.green, width: 1.4),
                     ),
                     child: Center(
                       child: Icon(
@@ -580,9 +530,13 @@ PASS src/index.test.ts (4 tests passed)
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: c.red.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.red.withValues(alpha: 0.35), width: 1.1),
+        color: c.red.withValues(alpha: 0.06),
+        border: Border(
+          left: BorderSide(color: c.red, width: 4),
+          top: BorderSide(color: c.border, width: 1),
+          right: BorderSide(color: c.border, width: 1),
+          bottom: BorderSide(color: c.border, width: 1),
+        ),
       ),
       child: Row(
         children: [

@@ -7,8 +7,8 @@ import 'camera_scan_screen.dart';
 import 'detector_settings_screen.dart';
 import 'paste_scan_screen.dart';
 
-/// Main screen hosting the paste, camera, and detector pages with a
-/// neo-brutalist dock.
+/// Main screen hosting the paste, camera, and detector pages above the
+/// Bureau file-tab rail.
 class HomeScreen extends StatefulWidget {
   final bool isDark;
   final VoidCallback onToggleTheme;

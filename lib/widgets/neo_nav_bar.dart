@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../theme/neo_theme.dart';
 
-/// Refined floating dock navigation bar with smooth active pill indicator.
+/// Bottom file-tab rail.
+///
+/// The Bureau files its three workspaces as tabs on a registry rail: square
+/// corners, numbered tabs, a red index rule on the active file, and a hairline
+/// ink divider between files.
 class NeoNavBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onItemSelected;
@@ -13,126 +18,114 @@ class NeoNavBar extends StatelessWidget {
     required this.onItemSelected,
   });
 
+  static const List<({String label, IconData icon})> _tabs = [
+    (label: 'PASTE', icon: Icons.edit_note_rounded),
+    (label: 'SCAN', icon: Icons.photo_camera_rounded),
+    (label: 'RULES', icon: Icons.tune_rounded),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final c = NeoColors.of(context);
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-      height: 64,
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: c.border, width: 1.2),
+        border: Border(top: BorderSide(color: c.border, width: 1)),
         boxShadow: [
           BoxShadow(
             color: c.shadow,
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            blurRadius: 0,
+            offset: const Offset(0, -2),
           ),
-          if (c.isDark)
-            BoxShadow(
-              color: c.cyan.withValues(alpha: 0.05),
-              blurRadius: 20,
-              offset: const Offset(0, 2),
-            ),
         ],
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: Row(
         children: [
-          Expanded(
-            child: _buildNavItem(
-              context,
-              index: 0,
-              icon: Icons.edit_note_rounded,
-              label: 'PASTE',
+          for (var index = 0; index < _tabs.length; index++)
+            Expanded(
+              child: _buildTab(
+                context,
+                index: index,
+                label: _tabs[index].label,
+                icon: _tabs[index].icon,
+              ),
             ),
-          ),
-          Container(
-            width: 1,
-            height: 24,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            color: c.border.withValues(alpha: 0.6),
-          ),
-          Expanded(
-            child: _buildNavItem(
-              context,
-              index: 1,
-              icon: Icons.photo_camera_rounded,
-              label: 'SCAN',
-            ),
-          ),
-          Container(
-            width: 1,
-            height: 24,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            color: c.border.withValues(alpha: 0.6),
-          ),
-          Expanded(
-            child: _buildNavItem(
-              context,
-              index: 2,
-              icon: Icons.tune_rounded,
-              label: 'RULES',
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildNavItem(
+  Widget _buildTab(
     BuildContext context, {
     required int index,
-    required IconData icon,
     required String label,
+    required IconData icon,
   }) {
     final c = NeoColors.of(context);
     final isSelected = selectedIndex == index;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        if (!isSelected) {
-          HapticFeedback.lightImpact();
-          onItemSelected(index);
-        }
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          color: isSelected
-              ? c.cyan.withValues(alpha: c.isDark ? 0.16 : 0.12)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: isSelected
-              ? Border.all(
-                  color: c.cyan.withValues(alpha: c.isDark ? 0.45 : 0.35),
-                  width: 1.2,
-                )
-              : null,
-        ),
-        child: Center(
-          child: Row(
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (!isSelected) {
+            HapticFeedback.lightImpact();
+            onItemSelected(index);
+          }
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+          decoration: BoxDecoration(
+            color: isSelected ? c.surface : c.surfaceAlt,
+            border: Border(
+              top: BorderSide(
+                color: isSelected ? c.red : c.border,
+                width: isSelected ? 3 : 1,
+              ),
+              right: index < _tabs.length - 1
+                  ? BorderSide(color: c.border, width: 1)
+                  : BorderSide.none,
+            ),
+          ),
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon,
-                size: 20,
-                color: isSelected ? c.cyan : c.textSecondary,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '0${index + 1}',
+                    style: NeoTheme.fontMono(
+                      fontSize: 8,
+                      fontWeight: FontWeight.w700,
+                      color: isSelected ? c.red : c.textMuted,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: isSelected ? c.red : c.textSecondary,
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
+              const SizedBox(height: 4),
               Text(
                 label,
-                style: NeoTheme.fontSans(
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                  color: isSelected
-                      ? (c.isDark ? c.textBright : c.cyan)
-                      : c.textSecondary,
-                  letterSpacing: 0.4,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: NeoTheme.fontMono(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: isSelected ? c.textBright : c.textSecondary,
+                  letterSpacing: 1.2,
                 ),
               ),
             ],

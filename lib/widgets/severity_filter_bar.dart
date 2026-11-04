@@ -7,9 +7,9 @@ import '../l10n/gen/app_localizations.dart';
 import '../models/finding.dart';
 import '../theme/neo_theme.dart';
 
-/// Severity chips shown above a findings list.
+/// Severity stamps shown above a findings list.
 ///
-/// `null` means "all severities". Selecting a chip filters the cards only; the
+/// `null` means "all severities". Selecting a stamp filters the cards only; the
 /// redacted document and the finding count in the status banner always reflect
 /// the full scan.
 class SeverityFilterBar extends StatelessWidget {
@@ -28,8 +28,8 @@ class SeverityFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Wrap(
-      spacing: 5,
-      runSpacing: 5,
+      spacing: 6,
+      runSpacing: 6,
       alignment: WrapAlignment.end,
       children: [
         _chip(context, l10n, null, l10n.filterAll),
@@ -55,6 +55,11 @@ class SeverityFilterBar extends StatelessWidget {
               .length;
     final accent = severity?.color ?? c.cyan;
     final enabled = count > 0;
+    final ink = isSelected
+        ? c.surface
+        : enabled
+        ? c.textSecondary
+        : c.textMuted;
 
     return Semantics(
       button: true,
@@ -68,15 +73,16 @@ class SeverityFilterBar extends StatelessWidget {
               }
             : null,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
           decoration: BoxDecoration(
-            color: isSelected
-                ? accent.withValues(alpha: c.isDark ? 0.20 : 0.14)
-                : c.surfaceAlt,
-            borderRadius: BorderRadius.circular(16),
+            color: isSelected ? accent : c.surfaceAlt,
             border: Border.all(
-              color: isSelected ? accent.withValues(alpha: 0.5) : c.border,
+              color: isSelected
+                  ? accent
+                  : enabled
+                  ? c.border
+                  : c.border.withValues(alpha: 0.5),
               width: 1,
             ),
           ),
@@ -84,13 +90,9 @@ class SeverityFilterBar extends StatelessWidget {
             '$label $count',
             style: NeoTheme.fontMono(
               fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: isSelected
-                  ? accent
-                  : enabled
-                  ? c.textSecondary
-                  : c.textMuted,
-              letterSpacing: 0.3,
+              fontWeight: FontWeight.w800,
+              color: ink,
+              letterSpacing: 0.8,
             ),
           ),
         ),
