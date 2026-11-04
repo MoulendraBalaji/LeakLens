@@ -48,5 +48,26 @@ void main() {
       expect(result.redactedDocument.contains('xQ8^mC4&wR1'), isFalse);
       expect(result.redactedDocument.contains('postgres://'), isTrue);
     });
+
+    test('runs only the enabled detectors', () async {
+      const raw = 'AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE';
+      const jwtOnly = IsolateScanService(enabledRuleIds: {'jwt.token'});
+      final result = await jwtOnly.scan(raw);
+
+      expect(result.findings, isEmpty);
+      // The engine still returns the document, but nothing matched.
+      expect(result.redactedDocument, contains('AKIAIOSFODNN7EXAMPLE'));
+    });
+
+    test('an unknown-only detector set falls back to the catalogue', () async {
+      const raw = 'AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE';
+      const unknownOnly = IsolateScanService(
+        enabledRuleIds: {'does.not.exist'},
+      );
+      final result = await unknownOnly.scan(raw);
+
+      expect(result.findings, isNotEmpty);
+      expect(result.redactedDocument.contains('AKIA'), isFalse);
+    });
   });
 }

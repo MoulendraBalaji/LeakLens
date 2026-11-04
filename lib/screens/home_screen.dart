@@ -4,9 +4,11 @@ import '../theme/neo_theme.dart';
 import '../widgets/neo_app_bar.dart';
 import '../widgets/neo_nav_bar.dart';
 import 'camera_scan_screen.dart';
+import 'detector_settings_screen.dart';
 import 'paste_scan_screen.dart';
 
-/// Main screen hosting the paste and camera pages with a neo-brutalist dock.
+/// Main screen hosting the paste, camera, and detector pages with a
+/// neo-brutalist dock.
 class HomeScreen extends StatefulWidget {
   final bool isDark;
   final VoidCallback onToggleTheme;
@@ -83,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 isActive: _currentIndex == 1,
                 onSendToPasteEditor: _onSendOcrTextToEditor,
               ),
+              const DetectorSettingsScreen(),
             ],
           ),
           Positioned(

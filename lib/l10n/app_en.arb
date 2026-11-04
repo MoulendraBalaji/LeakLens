@@ -39,7 +39,7 @@
   "copyRedactedSnippet": "Copy redacted snippet",
   "redactedSnippetCopied": "Redacted snippet copied",
   "noCredentialsTitle": "NO CREDENTIALS DETECTED",
-  "noCredentialsBody": "Scanned with AWS, GitHub, Google, Stripe, Slack, JWT, database URI, PEM and entropy detectors.",
+  "noCredentialsBody": "Scanned with every enabled detector in the bundled on-device catalogue.",
   "ocrExtractedTitle": "REDACTED OCR TEXT ({count} chars)",
   "@ocrExtractedTitle": {
     "placeholders": {
@@ -155,6 +155,44 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "filterLow": "LOW",
+  "showingFiltered": "SHOWING {shown} OF {total}",
+  "@showingFiltered": {
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "copySarif": "COPY SARIF",
+  "exportSarif": "Copy SARIF report",
+  "copySarifSuccess": "SARIF report copied to clipboard",
+  "detectorsTitle": "DETECTOR CATALOGUE",
+  "detectorsSubtitle": "Choose which on-device detectors run. Preferences are stored locally and contain rule IDs only.",
+  "detectorsActive": "{active} of {total} detectors active",
+  "@detectorsActive": {
+    "placeholders": {
+      "active": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "detectorsEnableAll": "ENABLE ALL",
+  "detectorsPrivacyNote": "Scan text is never stored. The last active detector cannot be disabled, so a scan can never report a false clean verdict.",
+  "detectorToggle": "Toggle {name}",
+  "@detectorToggle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
       }
     }
   }

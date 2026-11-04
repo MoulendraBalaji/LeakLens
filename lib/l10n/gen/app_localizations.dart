@@ -247,7 +247,7 @@ abstract class AppLocalizations {
   /// No description provided for @noCredentialsBody.
   ///
   /// In en, this message translates to:
-  /// **'Scanned with AWS, GitHub, Google, Stripe, Slack, JWT, database URI, PEM and entropy detectors.'**
+  /// **'Scanned with every enabled detector in the bundled on-device catalogue.'**
   String get noCredentialsBody;
 
   /// No description provided for @ocrExtractedTitle.
@@ -561,6 +561,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'CODE FINDINGS ({count})'**
   String cameraQrFindings(int count);
+
+  /// No description provided for @filterLow.
+  ///
+  /// In en, this message translates to:
+  /// **'LOW'**
+  String get filterLow;
+
+  /// No description provided for @showingFiltered.
+  ///
+  /// In en, this message translates to:
+  /// **'SHOWING {shown} OF {total}'**
+  String showingFiltered(int shown, int total);
+
+  /// No description provided for @copySarif.
+  ///
+  /// In en, this message translates to:
+  /// **'COPY SARIF'**
+  String get copySarif;
+
+  /// No description provided for @exportSarif.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy SARIF report'**
+  String get exportSarif;
+
+  /// No description provided for @copySarifSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'SARIF report copied to clipboard'**
+  String get copySarifSuccess;
+
+  /// No description provided for @detectorsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'DETECTOR CATALOGUE'**
+  String get detectorsTitle;
+
+  /// No description provided for @detectorsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose which on-device detectors run. Preferences are stored locally and contain rule IDs only.'**
+  String get detectorsSubtitle;
+
+  /// No description provided for @detectorsActive.
+  ///
+  /// In en, this message translates to:
+  /// **'{active} of {total} detectors active'**
+  String detectorsActive(int active, int total);
+
+  /// No description provided for @detectorsEnableAll.
+  ///
+  /// In en, this message translates to:
+  /// **'ENABLE ALL'**
+  String get detectorsEnableAll;
+
+  /// No description provided for @detectorsPrivacyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan text is never stored. The last active detector cannot be disabled, so a scan can never report a false clean verdict.'**
+  String get detectorsPrivacyNote;
+
+  /// No description provided for @detectorToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle {name}'**
+  String detectorToggle(String name);
 }
 
 class _AppLocalizationsDelegate

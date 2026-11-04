@@ -63,6 +63,20 @@ class NeoNavBar extends StatelessWidget {
               label: 'SCAN',
             ),
           ),
+          Container(
+            width: 1,
+            height: 24,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            color: c.border.withValues(alpha: 0.6),
+          ),
+          Expanded(
+            child: _buildNavItem(
+              context,
+              index: 2,
+              icon: Icons.tune_rounded,
+              label: 'RULES',
+            ),
+          ),
         ],
       ),
     );

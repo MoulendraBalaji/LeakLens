@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:leaklens_engine/leaklens_engine.dart';
 
 import '../services/scan_service.dart';
+import 'rule_settings_provider.dart';
 
 /// Immutable state of one scan session.
 final class ScanState {
@@ -28,9 +29,13 @@ final class ScanState {
 }
 
 /// Overridable in tests so the UI can be exercised without spawning isolates.
-final scanServiceProvider = Provider<ScanService>(
-  (ref) => const IsolateScanService(),
-);
+///
+/// The service is rebuilt when the detector selection changes, so an in-flight
+/// scan keeps the rules it started with while the next scan uses the new set.
+final scanServiceProvider = Provider<ScanService>((ref) {
+  final enabled = ref.watch(ruleSettingsProvider);
+  return IsolateScanService(enabledRuleIds: enabled);
+});
 
 /// Owns the paste-buffer scan and discards stale results from earlier keystrokes.
 final scanControllerProvider = NotifierProvider<ScanController, ScanState>(

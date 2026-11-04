@@ -98,7 +98,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noCredentialsBody =>
-      'Scanned with AWS, GitHub, Google, Stripe, Slack, JWT, database URI, PEM and entropy detectors.';
+      'Scanned with every enabled detector in the bundled on-device catalogue.';
 
   @override
   String ocrExtractedTitle(int count) {
@@ -279,5 +279,46 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String cameraQrFindings(int count) {
     return 'CODE FINDINGS ($count)';
+  }
+
+  @override
+  String get filterLow => 'LOW';
+
+  @override
+  String showingFiltered(int shown, int total) {
+    return 'SHOWING $shown OF $total';
+  }
+
+  @override
+  String get copySarif => 'COPY SARIF';
+
+  @override
+  String get exportSarif => 'Copy SARIF report';
+
+  @override
+  String get copySarifSuccess => 'SARIF report copied to clipboard';
+
+  @override
+  String get detectorsTitle => 'DETECTOR CATALOGUE';
+
+  @override
+  String get detectorsSubtitle =>
+      'Choose which on-device detectors run. Preferences are stored locally and contain rule IDs only.';
+
+  @override
+  String detectorsActive(int active, int total) {
+    return '$active of $total detectors active';
+  }
+
+  @override
+  String get detectorsEnableAll => 'ENABLE ALL';
+
+  @override
+  String get detectorsPrivacyNote =>
+      'Scan text is never stored. The last active detector cannot be disabled, so a scan can never report a false clean verdict.';
+
+  @override
+  String detectorToggle(String name) {
+    return 'Toggle $name';
   }
 }

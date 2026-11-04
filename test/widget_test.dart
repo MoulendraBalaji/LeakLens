@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leak_lens/main.dart';
+import 'package:leak_lens/providers/rule_settings_provider.dart';
 import 'package:leak_lens/providers/scan_providers.dart';
 import 'package:leak_lens/services/scan_service.dart';
 import 'package:leaklens_engine/leaklens_engine.dart';
@@ -49,6 +50,7 @@ void main() {
     // Navigation labels.
     expect(find.text('PASTE'), findsWidgets);
     expect(find.text('SCAN'), findsOneWidget);
+    expect(find.text('RULES'), findsOneWidget);
 
     // An empty buffer is not a clean scan.
     expect(find.text('AWAITING INPUT'), findsOneWidget);
@@ -126,5 +128,28 @@ void main() {
     expect(find.text('SCAN INCOMPLETE'), findsOneWidget);
     expect(find.text('NO SECRETS DETECTED'), findsNothing);
     expect(find.text('AWAITING INPUT'), findsNothing);
+  });
+
+  testWidgets('detector catalogue lists every bundled rule', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await tester.pumpWidget(_app());
+    await tester.pump();
+
+    await tester.tap(find.text('RULES'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('DETECTOR CATALOGUE'), findsOneWidget);
+    expect(find.text('AWS Access Key ID'), findsOneWidget);
+    expect(find.text('OpenAI API Key'), findsOneWidget);
+    expect(find.text('Hugging Face Access Token'), findsOneWidget);
+    expect(
+      find.text(
+        '${allRuleIds.length} of ${allRuleIds.length} detectors active',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(Switch), findsWidgets);
   });
 }
