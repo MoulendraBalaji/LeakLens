@@ -1,29 +1,62 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-/// Cyber-Security Obsidian & Glass design system for LeakLens.
+/// THE REDACTION BUREAU design system.
 ///
-/// Blends deep OLED obsidian surfaces with electric security neon accents,
-/// crisp Plus Jakarta Sans typography, JetBrains Mono code rendering,
-/// refined 16px squircle curvature, and soft ambient elevations.
+/// LeakLens is presented as a records office, not a cyberpunk console: warm
+/// paper, ink rules, rubber stamps, file tabs, and typewriter data. The colour
+/// token names are historical (`cyan`, `green`, …) but their values are the
+/// Bureau ink set. Keeping the names avoids a risky rename across every widget
+/// while the palette itself is authoritative.
 @immutable
 class NeoColors extends ThemeExtension<NeoColors> {
+  /// Paper / desk colour behind everything.
   final Color background;
+
+  /// Sheet colour for cards and panels.
   final Color surface;
+
+  /// Tinted sheet for headers, wells, and secondary panels.
   final Color surfaceAlt;
+
+  /// Ink rule colour for 1px borders.
   final Color border;
+
+  /// Offset shadow colour (ink, never a glow).
   final Color shadow;
+
+  /// Highest-contrast ink, used for headings and stamps.
   final Color textBright;
+
+  /// Body ink.
   final Color textPrimary;
+
+  /// Secondary ink for captions and metadata.
   final Color textSecondary;
+
+  /// Faint ink for placeholders and disabled controls.
   final Color textMuted;
+
+  /// Mustard annotation ink.
   final Color yellow;
+
+  /// Bureau filing blue (legacy name: cyan).
   final Color cyan;
+
+  /// File green, used for safe/redacted confirmations.
   final Color green;
+
+  /// Redaction red, used for HIGH severity and destructive actions.
   final Color red;
+
+  /// Amber case-note ink.
   final Color orange;
+
+  /// Secondary filing blue.
   final Color blue;
+
+  /// Registry violet.
   final Color magenta;
+
   final bool isDark;
 
   const NeoColors({
@@ -46,50 +79,50 @@ class NeoColors extends ThemeExtension<NeoColors> {
     required this.isDark,
   });
 
-  /// DARK palette — Deep OLED obsidian, frosted slate surfaces, cyber accents.
-  static const NeoColors dark = NeoColors(
-    background: Color(0xFF080B11),
-    surface: Color(0xFF111726),
-    surfaceAlt: Color(0xFF182033),
-    border: Color(0xFF222F46),
-    shadow: Color(0x33000000),
-    textBright: Color(0xFFF8FAFC),
-    textPrimary: Color(0xFFE2E8F0),
-    textSecondary: Color(0xFF94A3B8),
-    textMuted: Color(0xFF64748B),
-    yellow: Color(0xFFF59E0B),
-    cyan: Color(0xFF06B6D4),
-    green: Color(0xFF10B981),
-    red: Color(0xFFF43F5E),
-    orange: Color(0xFFF97316),
-    blue: Color(0xFF38BDF8),
-    magenta: Color(0xFFA855F7),
-    isDark: true,
-  );
-
-  /// LIGHT palette — Clean crisp studio slate, high-legibility surfaces.
+  /// READING ROOM — aged paper, black ink, stamped red.
   static const NeoColors light = NeoColors(
-    background: Color(0xFFF8FAFC),
-    surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFF1F5F9),
-    border: Color(0xFFE2E8F0),
-    shadow: Color(0x0F0F172A),
-    textBright: Color(0xFF0F172A),
-    textPrimary: Color(0xFF1E293B),
-    textSecondary: Color(0xFF64748B),
-    textMuted: Color(0xFF94A3B8),
-    yellow: Color(0xFFD97706),
-    cyan: Color(0xFF0891B2),
-    green: Color(0xFF059669),
-    red: Color(0xFFE11D48),
-    orange: Color(0xFFEA580C),
-    blue: Color(0xFF2563EB),
-    magenta: Color(0xFF9333EA),
+    background: Color(0xFFF2EBDD),
+    surface: Color(0xFFFAF5E9),
+    surfaceAlt: Color(0xFFE7DDC9),
+    border: Color(0xFFB7A88C),
+    shadow: Color(0x2E241C12),
+    textBright: Color(0xFF16120C),
+    textPrimary: Color(0xFF2A231A),
+    textSecondary: Color(0xFF5E5343),
+    textMuted: Color(0xFF8B7F6B),
+    yellow: Color(0xFF9A6B14),
+    cyan: Color(0xFF33566F),
+    green: Color(0xFF3E6B4F),
+    red: Color(0xFFA32A20),
+    orange: Color(0xFFA85A1F),
+    blue: Color(0xFF2F4E6B),
+    magenta: Color(0xFF6D3355),
     isDark: false,
   );
 
+  /// NIGHT ARCHIVE — the same records office after hours.
+  static const NeoColors dark = NeoColors(
+    background: Color(0xFF14110D),
+    surface: Color(0xFF1D1913),
+    surfaceAlt: Color(0xFF272117),
+    border: Color(0xFF433A2C),
+    shadow: Color(0x66000000),
+    textBright: Color(0xFFF6EEDC),
+    textPrimary: Color(0xFFE3D8C3),
+    textSecondary: Color(0xFFB5A78F),
+    textMuted: Color(0xFF857A66),
+    yellow: Color(0xFFD3A34A),
+    cyan: Color(0xFF8FAFCC),
+    green: Color(0xFF87AE90),
+    red: Color(0xFFD96153),
+    orange: Color(0xFFD08A4E),
+    blue: Color(0xFF8FAFCC),
+    magenta: Color(0xFFC08AA8),
+    isDark: true,
+  );
+
   static NeoColors of(BuildContext context) =>
-      Theme.of(context).extension<NeoColors>() ?? dark;
+      Theme.of(context).extension<NeoColors>() ?? light;
 
   @override
   NeoColors copyWith({
@@ -157,44 +190,73 @@ class NeoColors extends ThemeExtension<NeoColors> {
   }
 }
 
-/// Cyber Obsidian & Glass tokens and helpers.
+/// Bureau tokens and shared widgets.
 class NeoTheme {
   NeoTheme._();
 
-  static const double borderWidth = 1.2;
-  static const double radius = 16.0;
-  static const double innerRadius = 10.0;
-  static const double pillRadius = 30.0;
-  static const Offset hardOffset = Offset(0, 4);
-  static const Offset hardOffsetLg = Offset(0, 8);
+  /// Hairline ink rule.
+  static const double borderWidth = 1;
 
-  /// Brand Multi-color gradient
-  static const List<Color> multiColorGradient = [
-    Color(0xFF38BDF8),
-    Color(0xFF06B6D4),
-    Color(0xFF10B981),
-    Color(0xFFF59E0B),
-    Color(0xFFF43F5E),
+  /// Sheet corner radius. The Bureau does not use squircles.
+  static const double radius = 3;
+  static const double innerRadius = 2;
+
+  /// Stamp chip radius.
+  static const double pillRadius = 2;
+
+  /// Hard offset used for paper-stack shadows.
+  static const Offset hardOffset = Offset(3, 3);
+  static const Offset hardOffsetLg = Offset(4, 4);
+
+  /// Typewriter display family. Resolves to the platform serif; the fallbacks
+  /// keep the editorial voice on Android, iOS, and desktop without bundling
+  /// font binaries or allowing runtime font fetches.
+  static const String displayFamily = 'serif';
+  static const List<String> displayFallback = <String>[
+    'Georgia',
+    'Times New Roman',
+    'Noto Serif',
   ];
 
-  /// Heavy display type for big statements.
+  /// Data / code family.
+  static const String monoFamily = 'monospace';
+  static const List<String> monoFallback = <String>[
+    'Courier New',
+    'Courier',
+    'Roboto Mono',
+  ];
+
+  /// Legacy palette strip retained for any decorative use.
+  static const List<Color> multiColorGradient = [
+    Color(0xFF33566F),
+    Color(0xFF3E6B4F),
+    Color(0xFF9A6B14),
+    Color(0xFFA85A1F),
+    Color(0xFFA32A20),
+  ];
+
+  /// Editorial serif for statements and docket titles.
   static TextStyle fontDisplay({
     double? fontSize,
     FontWeight? fontWeight,
     Color? color,
     double? height,
     double? letterSpacing,
+    FontStyle? fontStyle,
   }) {
-    return GoogleFonts.plusJakartaSans(
+    return TextStyle(
+      fontFamily: displayFamily,
+      fontFamilyFallback: displayFallback,
       fontSize: fontSize,
-      fontWeight: fontWeight ?? FontWeight.w800,
+      fontWeight: fontWeight ?? FontWeight.w700,
       color: color,
       height: height,
-      letterSpacing: letterSpacing ?? -0.3,
+      letterSpacing: letterSpacing ?? 0,
+      fontStyle: fontStyle,
     );
   }
 
-  /// Primary UI sans.
+  /// Primary UI sans (platform default).
   static TextStyle fontSans({
     double? fontSize,
     FontWeight? fontWeight,
@@ -203,7 +265,7 @@ class NeoTheme {
     double? letterSpacing,
     FontStyle? fontStyle,
   }) {
-    return GoogleFonts.plusJakartaSans(
+    return TextStyle(
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -213,7 +275,7 @@ class NeoTheme {
     );
   }
 
-  /// Technical / monospace for code, tokens and data.
+  /// Typewriter face for code, tokens, labels, and data.
   static TextStyle fontMono({
     double? fontSize,
     FontWeight? fontWeight,
@@ -222,7 +284,9 @@ class NeoTheme {
     double? letterSpacing,
     FontStyle? fontStyle,
   }) {
-    return GoogleFonts.jetBrainsMono(
+    return TextStyle(
+      fontFamily: monoFamily,
+      fontFamilyFallback: monoFallback,
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -232,17 +296,17 @@ class NeoTheme {
     );
   }
 
-  /// Refined ambient elevation shadow.
+  /// Hard paper-stack shadow: an offset block of ink, never a glow.
   static BoxShadow hardShadow(Color color, {Offset offset = hardOffset}) {
     return BoxShadow(
-      color: color.withValues(alpha: 0.18),
+      color: color.withValues(alpha: 0.22),
       offset: offset,
-      blurRadius: 12,
+      blurRadius: 0,
       spreadRadius: 0,
     );
   }
 
-  /// Sleek squircle card decoration with subtle border and ambient elevation.
+  /// Flat sheet decoration with an ink rule and optional offset stack.
   static BoxDecoration slab(
     BuildContext context, {
     Color? color,
@@ -257,19 +321,11 @@ class NeoTheme {
       color: color ?? c.surface,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(color: borderColor ?? c.border, width: width),
-      boxShadow: [
-        if (raised)
-          BoxShadow(
-            color: c.shadow,
-            offset: offset,
-            blurRadius: 14,
-            spreadRadius: 0,
-          ),
-      ],
+      boxShadow: [if (raised) hardShadow(c.shadow, offset: offset)],
     );
   }
 
-  /// Refined pill chip with subtle accent tint.
+  /// Rubber-stamp chip: square corners, mono uppercase, 1px ink border.
   static Widget sticker(
     BuildContext context, {
     required String text,
@@ -280,28 +336,32 @@ class NeoTheme {
     bool mono = false,
     VoidCallback? onTap,
     EdgeInsets padding = const EdgeInsets.symmetric(
-      horizontal: 11,
+      horizontal: 10,
       vertical: 5,
     ),
   }) {
     final c = NeoColors.of(context);
     final accent = color ?? c.cyan;
-    final ink = fg ?? (c.isDark ? accent : accent);
+    final ink = fg ?? accent;
 
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: fontSize + 3, color: ink),
+          Icon(icon, size: fontSize + 2, color: ink),
           const SizedBox(width: 5),
         ],
-        Text(
-          text,
-          style: (mono ? fontMono : fontSans)(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w700,
-            color: ink,
-            letterSpacing: 0.2,
+        Flexible(
+          child: Text(
+            mono ? text : text.toUpperCase(),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: (mono ? fontMono : fontMono)(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+              color: ink,
+              letterSpacing: 0.8,
+            ),
           ),
         ),
       ],
@@ -310,12 +370,9 @@ class NeoTheme {
     final chip = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: c.isDark ? 0.14 : 0.10),
+        color: accent.withValues(alpha: c.isDark ? 0.12 : 0.07),
         borderRadius: BorderRadius.circular(pillRadius),
-        border: Border.all(
-          color: accent.withValues(alpha: c.isDark ? 0.38 : 0.28),
-          width: 1.1,
-        ),
+        border: Border.all(color: accent.withValues(alpha: 0.55), width: 1),
       ),
       child: content,
     );
@@ -332,32 +389,33 @@ class NeoTheme {
   static ThemeData get lightTheme => _buildTheme(NeoColors.light);
 
   static ThemeData _buildTheme(NeoColors c) {
-    final baseText = GoogleFonts.plusJakartaSansTextTheme(
-      ThemeData(
-        brightness: c.isDark ? Brightness.dark : Brightness.light,
-      ).textTheme,
-    );
+    final base = ThemeData(
+      brightness: c.isDark ? Brightness.dark : Brightness.light,
+    ).textTheme;
+
+    final body = fontSans(color: c.textPrimary, height: 1.5);
+    final title = fontDisplay(color: c.textBright);
 
     final colorScheme = c.isDark
         ? ColorScheme.dark(
-            primary: c.green,
+            primary: c.red,
             secondary: c.cyan,
             surface: c.surface,
             error: c.red,
-            onPrimary: Colors.black,
-            onSecondary: Colors.black,
+            onPrimary: c.surface,
+            onSecondary: c.surface,
             onSurface: c.textPrimary,
-            onError: Colors.white,
+            onError: c.surface,
           )
         : ColorScheme.light(
-            primary: c.green,
+            primary: c.red,
             secondary: c.cyan,
             surface: c.surface,
             error: c.red,
-            onPrimary: Colors.white,
-            onSecondary: Colors.white,
+            onPrimary: c.surface,
+            onSecondary: c.surface,
             onSurface: c.textPrimary,
-            onError: Colors.white,
+            onError: c.surface,
           );
 
     return ThemeData(
@@ -366,40 +424,30 @@ class NeoTheme {
       scaffoldBackgroundColor: c.background,
       extensions: [c],
       colorScheme: colorScheme,
-      textTheme: baseText.copyWith(
-        displayLarge: baseText.displayLarge?.copyWith(
-          color: c.textBright,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.6,
-        ),
-        headlineMedium: baseText.headlineMedium?.copyWith(
-          color: c.textBright,
+      textTheme: base.copyWith(
+        displayLarge: title.copyWith(fontSize: 34, height: 1.05),
+        displayMedium: title.copyWith(fontSize: 28, height: 1.1),
+        headlineMedium: title.copyWith(fontSize: 22),
+        titleLarge: title.copyWith(fontSize: 18),
+        titleMedium: body.copyWith(
+          fontSize: 15,
           fontWeight: FontWeight.w700,
-          letterSpacing: -0.3,
-        ),
-        titleLarge: baseText.titleLarge?.copyWith(
           color: c.textBright,
+        ),
+        bodyLarge: body.copyWith(fontSize: 14),
+        bodyMedium: body.copyWith(fontSize: 13, color: c.textSecondary),
+        bodySmall: body.copyWith(fontSize: 12, color: c.textMuted),
+        labelLarge: fontMono(
+          fontSize: 11,
           fontWeight: FontWeight.w700,
-          letterSpacing: -0.2,
-        ),
-        titleMedium: baseText.titleMedium?.copyWith(
           color: c.textBright,
+          letterSpacing: 0.8,
+        ),
+        labelMedium: fontMono(
+          fontSize: 10,
           fontWeight: FontWeight.w600,
-        ),
-        bodyLarge: baseText.bodyLarge?.copyWith(
-          color: c.textPrimary,
-          fontSize: 14,
-          height: 1.5,
-        ),
-        bodyMedium: baseText.bodyMedium?.copyWith(
           color: c.textSecondary,
-          fontSize: 13,
-          height: 1.4,
-        ),
-        labelLarge: baseText.labelLarge?.copyWith(
-          color: c.textBright,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
+          letterSpacing: 0.8,
         ),
       ),
       appBarTheme: AppBarTheme(
@@ -421,25 +469,26 @@ class NeoTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.surfaceAlt,
-        elevation: 4,
+        elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(radius),
           side: BorderSide(color: c.border, width: 1),
         ),
         contentTextStyle: fontSans(fontSize: 13, color: c.textBright),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: c.surfaceAlt,
-        labelStyle: fontSans(
-          fontSize: 11,
+        labelStyle: fontMono(
+          fontSize: 10,
           color: c.textBright,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(pillRadius),
           side: BorderSide(color: c.border, width: 1),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -447,23 +496,23 @@ class NeoTheme {
         hintStyle: fontMono(fontSize: 12, color: c.textMuted),
         contentPadding: const EdgeInsets.all(16),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: c.border, width: borderWidth),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: c.border, width: borderWidth),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.cyan, width: 1.5),
+          borderRadius: BorderRadius.circular(radius),
+          borderSide: BorderSide(color: c.cyan, width: 1.4),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: c.surface,
-        elevation: 8,
+        elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(radius),
           side: BorderSide(color: c.border, width: 1),
         ),
         textStyle: fontSans(fontSize: 13, color: c.textBright),
@@ -471,7 +520,7 @@ class NeoTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: c.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(radius),
           side: BorderSide(color: c.border, width: 1),
         ),
       ),

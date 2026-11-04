@@ -20,8 +20,8 @@ environment:
 #     never invokes a network path.
 #   - camera / image_picker: local camera and gallery access; no network.
 #   - permission_handler: OS permission prompts; no network.
-#   - shared_preferences: local key-value store for the theme preference only.
-#   - google_fonts: runtime fetching is disabled in main.dart; no network.
+#   - shared_preferences: local key-value store for the theme preference and
+#     the enabled detector IDs only.
 dependencies:
   flutter:
     sdk: flutter
@@ -34,7 +34,6 @@ dependencies:
   intl: 0.20.2
   google_mlkit_text_recognition: 0.17.1
   camera: 0.12.1
-  google_fonts: 8.2.1
   permission_handler: 13.0.2
   image_picker: 1.2.3
   shared_preferences: 2.5.5

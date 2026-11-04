@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'l10n/gen/app_localizations.dart';
@@ -14,14 +13,11 @@ import 'widgets/privacy_shield.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // No-network guarantee: prevent google_fonts from attempting runtime fetches.
-  GoogleFonts.config.allowRuntimeFetching = false;
-
   // Remove OCR temp files left behind by a previous crash or force-kill.
   await TempFileJanitor.sweep();
 
   final prefs = await SharedPreferences.getInstance();
-  final isDark = prefs.getBool('theme_dark') ?? true;
+  final isDark = prefs.getBool('theme_dark') ?? false;
 
   runApp(ProviderScope(child: LeakLensApp(initialDark: isDark)));
 }
@@ -30,7 +26,7 @@ Future<void> main() async {
 class LeakLensApp extends StatefulWidget {
   final bool initialDark;
 
-  const LeakLensApp({super.key, this.initialDark = true});
+  const LeakLensApp({super.key, this.initialDark = false});
 
   @override
   State<LeakLensApp> createState() => _LeakLensAppState();
@@ -69,8 +65,8 @@ class _LeakLensAppState extends State<LeakLensApp> with WidgetsBindingObserver {
         statusBarIconBrightness: _isDark ? Brightness.light : Brightness.dark,
         statusBarBrightness: _isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: _isDark
-            ? const Color(0xFF080B11)
-            : const Color(0xFFF8FAFC),
+            ? const Color(0xFF14110D)
+            : const Color(0xFFF2EBDD),
         systemNavigationBarIconBrightness: _isDark
             ? Brightness.light
             : Brightness.dark,
