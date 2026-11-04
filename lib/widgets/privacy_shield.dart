@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/gen/app_localizations.dart';
 import '../theme/neo_theme.dart';
 import 'bureau_motifs.dart';
+import 'leaklens_mark.dart';
 
 /// Opaque cover shown whenever the app is not the active foreground app.
 ///
@@ -52,17 +53,13 @@ class PrivacyShield extends StatelessWidget {
                             width: 60,
                             height: 60,
                             decoration: BoxDecoration(
-                              border: Border.all(color: c.red, width: 1.6),
+                              border: Border.all(color: c.border, width: 1.2),
                             ),
                             child: Center(
-                              child: Text(
-                                'LL',
-                                style: NeoTheme.fontMono(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w800,
-                                  color: c.red,
-                                  letterSpacing: 1,
-                                ),
+                              child: LeakLensMark(
+                                size: 44,
+                                ink: c.textBright,
+                                accent: c.red,
                               ),
                             ),
                           ),

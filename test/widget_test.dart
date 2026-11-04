@@ -5,6 +5,7 @@ import 'package:leak_lens/main.dart';
 import 'package:leak_lens/providers/rule_settings_provider.dart';
 import 'package:leak_lens/providers/scan_providers.dart';
 import 'package:leak_lens/services/scan_service.dart';
+import 'package:leak_lens/widgets/leaklens_mark.dart';
 import 'package:leaklens_engine/leaklens_engine.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -44,6 +45,7 @@ void main() {
 
     // Brand + version badge.
     expect(find.text('LeakLens'), findsOneWidget);
+    expect(find.byType(LeakLensMark), findsWidgets);
     expect(find.text('v1.1'), findsOneWidget);
     expect(find.text('ON-DEVICE'), findsOneWidget);
 
