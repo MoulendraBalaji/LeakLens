@@ -15,9 +15,11 @@ import '../services/barcode_service.dart';
 import '../services/image_preprocessor.dart';
 import '../services/ocr_service.dart';
 import '../services/ocr_text_cleaner.dart';
+import '../services/report_exporter.dart';
 import '../services/secure_clipboard.dart';
 import '../theme/neo_theme.dart';
 import '../widgets/finding_card.dart';
+import '../widgets/severity_filter_bar.dart';
 import '../widgets/status_banner.dart';
 
 /// Camera capture and OCR scanning screen.
@@ -67,6 +69,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
   bool _isFlashOn = false;
   bool _isProcessing = false;
   _CaptureMode _captureMode = _CaptureMode.text;
+  Severity? _severityFilter;
   _CameraIssue? _issue;
 
   final ImagePicker _imagePicker = ImagePicker();
@@ -302,6 +305,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     setState(() {
       _isProcessing = true;
       _issue = null;
+      _severityFilter = null;
     });
     ref.read(ocrScanControllerProvider.notifier).clear();
 
@@ -387,6 +391,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     setState(() {
       _captureMode = mode;
       _issue = null;
+      _severityFilter = null;
     });
     ref.read(ocrScanControllerProvider.notifier).clear();
   }
@@ -397,6 +402,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     setState(() {
       _issue = null;
       _isProcessing = false;
+      _severityFilter = null;
     });
   }
 
@@ -413,8 +419,27 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     if (!mounted) {
       return;
     }
+    _showCopySnackBar(AppLocalizations.of(context).copyRedactedSuccess);
+  }
+
+  Future<void> _copySarif() async {
+    final result = ref.read(ocrScanControllerProvider).result;
+    if (result == null || result.findings.isEmpty) {
+      return;
+    }
+    final source = _captureMode == _CaptureMode.code ? 'qr' : 'ocr';
+    unawaited(HapticFeedback.lightImpact());
+    await SecureClipboard.copyReport(
+      ReportExporter.toSarif(result, source: source),
+    );
+    if (!mounted) {
+      return;
+    }
+    _showCopySnackBar(AppLocalizations.of(context).copySarifSuccess);
+  }
+
+  void _showCopySnackBar(String message) {
     final c = NeoColors.of(context);
-    final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: c.surfaceAlt,
@@ -429,7 +454,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                l10n.copyRedactedSuccess,
+                message,
                 style: NeoTheme.fontSans(fontSize: 12.5, color: c.textBright),
               ),
             ),
@@ -976,6 +1001,11 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     final result = state.result;
     final findings = state.findings;
     final redactedDocument = result?.redactedDocument ?? '';
+    final filteredFindings = _severityFilter == null
+        ? findings
+        : findings
+              .where((Finding finding) => finding.severity == _severityFilter)
+              .toList(growable: false);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
@@ -994,7 +1024,11 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                 : _copyRedactedDocument,
           ),
           const SizedBox(height: 14),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               GestureDetector(
                 onTap: _resetScan,
@@ -1005,7 +1039,21 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
                   fontSize: 11,
                 ),
               ),
-              const Spacer(),
+              if (findings.isNotEmpty)
+                Semantics(
+                  button: true,
+                  label: l10n.exportSarif,
+                  child: GestureDetector(
+                    onTap: _copySarif,
+                    child: NeoTheme.sticker(
+                      context,
+                      text: l10n.copySarif,
+                      icon: Icons.data_object_rounded,
+                      color: c.cyan,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
               if (widget.onSendToPasteEditor != null &&
                   redactedDocument.isNotEmpty)
                 Semantics(
@@ -1133,19 +1181,43 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
             ),
             const SizedBox(height: 18),
             if (findings.isNotEmpty) ...[
-              Text(
-                _captureMode == _CaptureMode.code
-                    ? l10n.cameraQrFindings(findings.length)
-                    : l10n.cameraOcrFindings(findings.length),
-                style: NeoTheme.fontSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: c.textSecondary,
-                  letterSpacing: 0.4,
-                ),
+              Row(
+                children: [
+                  Text(
+                    _captureMode == _CaptureMode.code
+                        ? l10n.cameraQrFindings(findings.length)
+                        : l10n.cameraOcrFindings(findings.length),
+                    style: NeoTheme.fontSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: c.textSecondary,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (filteredFindings.length != findings.length)
+                    Text(
+                      l10n.showingFiltered(
+                        filteredFindings.length,
+                        findings.length,
+                      ),
+                      style: NeoTheme.fontMono(
+                        fontSize: 10,
+                        color: c.textMuted,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SeverityFilterBar(
+                findings: findings,
+                selected: _severityFilter,
+                onSelected: (severity) {
+                  setState(() => _severityFilter = severity);
+                },
               ),
               const SizedBox(height: 12),
-              ...findings.map(
+              ...filteredFindings.map(
                 (finding) =>
                     FindingCard(key: ValueKey(finding.id), finding: finding),
               ),

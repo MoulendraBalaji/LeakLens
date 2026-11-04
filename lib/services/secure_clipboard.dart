@@ -20,12 +20,22 @@ abstract final class SecureClipboard {
   static Future<void> copyRedacted(
     String redactedText, {
     Duration clearAfter = defaultClearAfter,
-  }) async {
-    if (redactedText.isEmpty) {
+  }) => _copy(redactedText, clearAfter: clearAfter);
+
+  /// Copies an exported report (for example SARIF) and schedules a clear.
+  ///
+  /// The caller must only pass a report derived from redacted findings.
+  static Future<void> copyReport(
+    String report, {
+    Duration clearAfter = defaultClearAfter,
+  }) => _copy(report, clearAfter: clearAfter);
+
+  static Future<void> _copy(String text, {required Duration clearAfter}) async {
+    if (text.isEmpty) {
       return;
     }
-    await Clipboard.setData(ClipboardData(text: redactedText));
-    _lastCopied = redactedText;
+    await Clipboard.setData(ClipboardData(text: text));
+    _lastCopied = text;
     _clearTimer?.cancel();
     _clearTimer = Timer(clearAfter, _clearIfUnchanged);
   }

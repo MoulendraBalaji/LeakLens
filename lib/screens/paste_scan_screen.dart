@@ -7,9 +7,11 @@ import 'package:leaklens_engine/leaklens_engine.dart';
 
 import '../l10n/gen/app_localizations.dart';
 import '../providers/scan_providers.dart';
+import '../services/report_exporter.dart';
 import '../services/secure_clipboard.dart';
 import '../theme/neo_theme.dart';
 import '../widgets/finding_card.dart';
+import '../widgets/severity_filter_bar.dart';
 import '../widgets/status_banner.dart';
 
 /// Paste / buffer screen — paste terminal output or .env files for
@@ -135,8 +137,26 @@ PASS src/index.test.ts (4 tests passed)
     if (!mounted) {
       return;
     }
+    _showCopySnackBar(AppLocalizations.of(context).copyRedactedSuccess);
+  }
+
+  Future<void> _copySarif() async {
+    final result = ref.read(scanControllerProvider).result;
+    if (result == null || result.findings.isEmpty) {
+      return;
+    }
+    unawaited(HapticFeedback.lightImpact());
+    await SecureClipboard.copyReport(
+      ReportExporter.toSarif(result, source: 'paste'),
+    );
+    if (!mounted) {
+      return;
+    }
+    _showCopySnackBar(AppLocalizations.of(context).copySarifSuccess);
+  }
+
+  void _showCopySnackBar(String message) {
     final c = NeoColors.of(context);
-    final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: c.surfaceAlt,
@@ -151,7 +171,7 @@ PASS src/index.test.ts (4 tests passed)
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                l10n.copyRedactedSuccess,
+                message,
                 style: NeoTheme.fontSans(fontSize: 12.5, color: c.textBright),
               ),
             ),
@@ -314,6 +334,21 @@ PASS src/index.test.ts (4 tests passed)
                     ),
                   ),
                 ),
+              if (findings.isNotEmpty)
+                Semantics(
+                  button: true,
+                  label: l10n.exportSarif,
+                  child: GestureDetector(
+                    onTap: _copySarif,
+                    child: NeoTheme.sticker(
+                      context,
+                      text: l10n.copySarif,
+                      icon: Icons.data_object_rounded,
+                      color: c.cyan,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
             ],
           ),
 
@@ -440,12 +475,23 @@ PASS src/index.test.ts (4 tests passed)
                   ),
                 ),
                 const Spacer(),
-                _filterChip(context, c, null, l10n.filterAll),
-                const SizedBox(width: 5),
-                _filterChip(context, c, Severity.high, l10n.filterHigh),
-                const SizedBox(width: 5),
-                _filterChip(context, c, Severity.medium, l10n.filterMedium),
+                if (filteredFindings.length != findings.length)
+                  Text(
+                    l10n.showingFiltered(
+                      filteredFindings.length,
+                      findings.length,
+                    ),
+                    style: NeoTheme.fontMono(fontSize: 10, color: c.textMuted),
+                  ),
               ],
+            ),
+            const SizedBox(height: 8),
+            SeverityFilterBar(
+              findings: findings,
+              selected: _selectedSeverityFilter,
+              onSelected: (severity) {
+                setState(() => _selectedSeverityFilter = severity);
+              },
             ),
             const SizedBox(height: 12),
             ...filteredFindings.map(
@@ -549,54 +595,6 @@ PASS src/index.test.ts (4 tests passed)
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _filterChip(
-    BuildContext context,
-    NeoColors c,
-    Severity? severity,
-    String label,
-  ) {
-    final selected = _selectedSeverityFilter == severity;
-    final accent = severity == Severity.high
-        ? c.red
-        : severity == Severity.medium
-        ? c.yellow
-        : c.cyan;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: AppLocalizations.of(context).filterFindings(label),
-      child: GestureDetector(
-        onTap: () {
-          unawaited(HapticFeedback.selectionClick());
-          setState(() => _selectedSeverityFilter = severity);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: selected
-                ? accent.withValues(alpha: c.isDark ? 0.20 : 0.14)
-                : c.surfaceAlt,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? accent.withValues(alpha: 0.5) : c.border,
-              width: 1,
-            ),
-          ),
-          child: Text(
-            label,
-            style: NeoTheme.fontMono(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: selected ? accent : c.textSecondary,
-              letterSpacing: 0.3,
-            ),
-          ),
-        ),
       ),
     );
   }
