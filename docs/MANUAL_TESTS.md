@@ -173,6 +173,20 @@ controls have labels; the result banner announces severity and count.
 Expected: the mode tabs, capture controls, and results remain reachable and do
 not overflow. The results action row wraps instead of clipping.
 
+3. Use a 360 dp-wide device (or set display size accordingly) with 200% font
+   scale. Open **PASTE**, scan a secret, then open **RULES**.
+
+Expected: no yellow/black overflow stripes anywhere. The buffer header
+ellipsizes the filename and character/line count instead of clipping. The
+masthead replaces the `v1.1` and `ON-DEVICE` stamps with a shield button that
+still opens the on-device memo.
+
+4. Toggle light/dark from the masthead, then force-stop and relaunch.
+
+Expected: the first run is the light READING ROOM palette; the toggle persists.
+Both palettes keep paper/ink contrast and the red severity accent, and the
+stamp labels remain readable.
+
 ## 11. Detector selection
 
 1. Open the **RULES** tab.

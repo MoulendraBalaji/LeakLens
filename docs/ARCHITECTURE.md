@@ -1,4 +1,4 @@
-# LeakLens Architecture (Phases 1-4)
+# LeakLens Architecture (Phases 1-5)
 
 This document describes the foundation delivered in Phase 1. It is the reference
 for later phases; if code and this document disagree, the code wins and this
@@ -220,8 +220,12 @@ All direct dependencies are pinned exactly. Each one is local-only:
 | `image_picker` | Gallery import | None |
 | `permission_handler` | OS permission prompts | None |
 | `shared_preferences` | Theme preference and enabled detector IDs | None |
-| `google_fonts` | Typography | Runtime fetching disabled in `main.dart` |
 | `intl` | Localization | None |
+
+Typography uses the platform `serif` and `monospace` families with explicit
+fallbacks. `google_fonts` was removed in Phase 5, which also removed its
+transitive `jni` FFI plugin from the Linux plugin list. No font is fetched at
+runtime because there is no font-fetching dependency at all.
 
 `intl` is pinned to `0.20.2` because `flutter_localizations` pins that version in
 the current Flutter SDK. Changing it breaks version solving.
@@ -296,6 +300,39 @@ Phase 4 results:
 - unverified on device: detector toggles across process death, clipboard SARIF
   paste, and TalkBack announcements for the new switches (see
   `docs/MANUAL_TESTS.md` §11–12)
+
+Phase 5 results (THE REDACTION BUREAU):
+
+- The cyberpunk/glass surface was replaced with a light-first editorial system:
+  warm paper and ink, hard offset shadows, square corners, typewriter mono
+  labels, and serif headings. The dark palette is a "night archive" variant,
+  not the default. Legacy `NeoColors` field names are retained as palette
+  aliases so no call site depends on the old visual meaning.
+- `lib/theme/neo_theme.dart` is the single source of truth for palette,
+  typography, and hard-shadow tokens. `lib/widgets/bureau_motifs.dart` provides
+  the shared `BureauSectionHeader`, `BureauPaper`, `BureauStamp`, and
+  `BureauPerforation` primitives used by every screen.
+- The masthead is a registry header and the bottom bar is a numbered file-tab
+  rail. Below 420 dp the version and `ON-DEVICE` stamps collapse into a single
+  privacy button so the masthead keeps its action without overflowing.
+- Sticker labels, buffer headers, camera hints, finding headers, and detector
+  rows use bounded/flexible text so 200% font scaling cannot overflow.
+- `google_fonts` was removed; the lockfile no longer contains it or `jni`.
+- `flutter analyze`: no issues
+- `flutter test`: 40/40 passing (new 360 dp / 200% text responsive test that
+  covers the paste buffer, a detected finding, and the detector catalogue)
+- engine `dart analyze`: no issues
+- engine `dart test`: 19/19 passing
+- `flutter build apk --debug` and `flutter build apk --release` both succeed
+  from a space-free copy of the repository
+- release APK is 101.0 MB (down from 102.8 MB after removing `google_fonts`)
+- release and debug permission dumps still contain only `CAMERA` and the
+  AndroidX dynamic-receiver permission; `tool/assert_apk_permissions.ps1`
+  passes for both
+- the release artifact is still debug-signed
+- unverified on device: palette legibility on OLED/low-brightness panels,
+  TalkBack reading order for the new stamps, and the actual 360 dp rendering on
+  hardware (the responsive test runs in the widget test harness)
 
 ## 8. Unverified in this environment
 

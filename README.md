@@ -140,31 +140,38 @@ LeakLens is built so that scan data has no outbound path:
 | **Redaction** | 🔒 **Non-reversible** fixed masks; no prefix/suffix reveal |
 | **Screenshots** | 🚫 **Blocked** by `FLAG_SECURE` on Android |
 | **Telemetry / Analytics** | 🚫 **None integrated** (no Firebase Analytics, Sentry, or Crashlytics) |
-| **Merged manifest** | ⚠️ `INTERNET` is currently pulled in by ML Kit's `datatransport` dependency. Removal and CI assertions are tracked as **C-01** in [`docs/AUDIT.md`](docs/AUDIT.md) and scheduled for Phase 2. |
+| **Merged manifest** | ✅ **No `INTERNET` permission.** Debug, profile, and release variants strip it with `tools:node="remove"`. Only `CAMERA` and the AndroidX dynamic-receiver permission remain. |
 
-The merged release manifest is the source of truth for runtime permissions. `docs/AUDIT.md` records the exact provenance of every permission and the plan to strip network-capable transitive components before the next release.
+The merged release manifest is the source of truth for runtime permissions, and `tool/assert_apk_permissions.ps1` fails the build check if a forbidden permission reappears. `docs/AUDIT.md` records the original provenance of every permission.
 
 ---
 
 ## 🎨 Design System & Aesthetics
 
-LeakLens utilizes a custom-built design language blending **Google Pixel's human-centric Material You** with **Apple's dynamic translucency** and **cyberpunk OLED obsidian aesthetics**:
+LeakLens is styled as **THE REDACTION BUREAU**: a records office rather than a
+cyberpunk console. Warm paper, ink rules, hard offset shadows, square corners,
+numbered file tabs, rubber stamps, typewriter mono labels, and editorial serif
+headings.
 
-- **Color Palette**:
-  - `Background`: OLED Obsidian `#080B10`
-  - `Surface Elevated`: Slate Graphite `#111622`
-  - `Cyber Cyan Accent`: `#06B6D4`
-  - `Safe Emerald`: `#10B981`
-  - `Alert Crimson`: `#F43F5E`
-  - `Solar Amber`: `#F59E0B`
-- **Typography**:
-  - **Headings & Body**: `Plus Jakarta Sans` (Geometric Neo-Grotesque)
-  - **Code & Redacted Tokens**: `JetBrains Mono`
-- **Micro-Interactions**:
-  - Translucent frosted glass bottom dock with backdrop blur filters.
-  - Pulsing real-time emerald beacon indicating on-device protection status.
-  - Haptic feedback on security actions and clipboard copies.
-  - Live animated severity count badges.
+- **Palette (READING ROOM, light by default)**:
+  - `Background`: Aged Paper `#F2EBDD`
+  - `Surface`: Sheet `#FAF5E9`
+  - `Ink`: `#16120C`
+  - `Rule`: `#B7A88C`
+  - `Redaction Red`: `#A32A20`
+  - `File Green`: `#3E6B4F`
+  - `Filing Blue`: `#33566F`
+  - `Mustard Annotation`: `#9A6B14`
+- **Palette (NIGHT ARCHIVE, optional dark)**:
+  - `Background`: `#14110D`, `Surface`: `#1D1913`, `Ink`: `#F6EEDC`
+  - `Redaction Red`: `#D96153`, `File Green`: `#87AE90`
+- **Typography**: platform `serif` for headings and `monospace` for labels,
+  code, and redacted tokens. No font is fetched at runtime.
+- **Motifs**: `BureauPaper`, `BureauStamp`, `BureauSectionHeader`, and
+  `BureauPerforation` in `lib/widgets/bureau_motifs.dart`.
+- **Micro-interactions**: haptic feedback on security actions and copies,
+  numbered file-tab navigation, and stamped severity counts. Motion is short
+  (140–220 ms) and never decorative at the expense of the security posture.
 
 ---
 
