@@ -1,4 +1,4 @@
-# LeakLens Architecture (Phases 1-5)
+# LeakLens Architecture (Phases 1-6)
 
 This document describes the foundation delivered in Phase 1. It is the reference
 for later phases; if code and this document disagree, the code wins and this
@@ -160,7 +160,7 @@ the redacted result.
 | False "clean" verdicts | `StatusBanner` has explicit idle, scanning, clean, partial, and error states |
 | Cross-source mixups | Paste and OCR scans use separate providers |
 | OCR lifetime | `OcrService.dispose()` is called when the camera screen is disposed |
-| Network | `INTERNET` and `ACCESS_NETWORK_STATE` removed from every merged manifest with `tools:node="remove"` |
+| Network | `INTERNET` and `ACCESS_NETWORK_STATE` removed from every merged manifest with `tools:node="remove"`; no HTTP client or telemetry in `lib/`; `web/index.html` loads no remote fonts or external resources |
 | Audio/storage | `RECORD_AUDIO` and legacy storage permissions removed from every merged manifest |
 | Backup | `allowBackup="false"`, `fullBackupContent="false"`, and exclusion rules for cloud backup and device transfer |
 | Cleartext | `usesCleartextTraffic="false"` plus a deny-cleartext network security config |
@@ -333,6 +333,48 @@ Phase 5 results (THE REDACTION BUREAU):
 - unverified on device: palette legibility on OLED/low-brightness panels,
   TalkBack reading order for the new stamps, and the actual 360 dp rendering on
   hardware (the responsive test runs in the widget test harness)
+
+Phase 6 results (brand system):
+
+- The brand mark is an ink lens/aperture with a redaction bar. Its geometry is
+  defined once in `tool/generate_brand_assets.py` (1024-unit design space:
+  outer ring r=330/w=44, inner ring r=178/w=26, six square-capped spokes, bar
+  x=150..874 y=470..554 with a 20-unit ink stroke). `lib/widgets/leaklens_mark.dart`
+  draws the same geometry as an in-app `CustomPainter`, used by the masthead and
+  the privacy shield.
+- SVG masters live in `assets/brand/` and raster exports in
+  `assets/brand/generated/`. The generator also writes every Android legacy,
+  round, adaptive, and monochrome launcher asset, the vector splash, both
+  launch backgrounds, the Android 12 splash style, every iOS AppIcon and
+  LaunchImage size, and the web favicon/PWA icons.
+- The Android manifest now declares `android:roundIcon`, and legacy
+  `ic_launcher_round.png` files exist for API 25 before adaptive icons apply.
+- The iOS launch storyboard uses the Bureau paper background instead of white.
+- `web/index.html` no longer loads Google Fonts or makes any external request;
+  the loading sheet is paper/ink with no webfont and no gradient. This removes
+  the last network reference in the repository. `web/manifest.json` uses
+  `#F2EBDD` for both `background_color` and `theme_color`.
+- `test/brand_assets_test.dart` adds 38 checks: SVG purity and geometry, PNG
+  dimensions read from IHDR, Android density/adaptive/monochrome coverage,
+  round icon and splash wiring, iOS AppIcon/LaunchImage coverage and paper
+  storyboard, and the web no-remote-font/manifest/favicon rules.
+- `docs/BRAND.md` records the mark geometry, palette, typography, asset
+  inventory, usage rules, and verification.
+- `flutter analyze`: no issues
+- `flutter test`: 78/78 passing
+- engine `dart analyze`: no issues
+- engine `dart test`: 19/19 passing
+- `flutter build apk --debug` and `flutter build apk --release` both succeed
+  from a space-free copy of the repository
+- release APK is 101.0 MB (unchanged from Phase 5; launcher assets are
+  negligible next to the bundled ML Kit models)
+- release and debug permission dumps still contain only `CAMERA` and the
+  AndroidX dynamic-receiver permission; `tool/assert_apk_permissions.ps1`
+  passes for both
+- the release artifact is still debug-signed
+- unverified on device: launcher masks and themed icons, Android 12 splash
+  rendering, and the in-app mark at extreme font scales; iOS icon/splash
+  rendering is unverified without macOS/Xcode
 
 ## 8. Unverified in this environment
 

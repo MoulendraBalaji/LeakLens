@@ -240,3 +240,40 @@ The same flows should be exercised on iOS once a macOS/Xcode environment is
 available. iOS uses `ImageFormatGroup.bgra8888` and has no `FLAG_SECURE`
 equivalent; the privacy shield covers the app-switcher snapshot, but screenshot
 blocking is not implemented on iOS and must be documented as such.
+
+## 14. Brand assets
+
+1. Install the release APK and open the launcher.
+
+Expected: the icon is the ink lens with a redaction bar on paper. No legacy
+Flutter logo or `LL` monogram appears. The round icon matches the square icon.
+
+2. Long-press the icon and enable **themed icons** (Android 13+).
+
+Expected: the monochrome layer renders as a single-colour lens; it does not show
+a coloured red bar.
+
+3. Cold-start the app on Android 12+.
+
+Expected: the system splash is paper with the lens mark, followed by the Flutter
+first frame. There is no white flash and no dark-mode black flash.
+
+4. Open the app switcher while a result is on screen.
+
+Expected: the privacy shield shows the lens mark and the sealed-envelope memo,
+not a snapshot of the results.
+
+5. Serve the web build and open it on a throttled connection.
+
+Expected: the loading sheet is paper with ink type and a red rule. It does not
+flash a remote font, and the Network panel shows no request to
+`fonts.googleapis.com` or `fonts.gstatic.com`.
+
+6. Regenerate the assets and confirm a clean diff.
+
+```powershell
+python tool\generate_brand_assets.py
+git status --short assets android/app/src/main/res ios/Runner/Assets.xcassets web
+```
+
+Expected: only timestamp-free asset bytes are rewritten; no source file changes.

@@ -169,6 +169,9 @@ headings.
   code, and redacted tokens. No font is fetched at runtime.
 - **Motifs**: `BureauPaper`, `BureauStamp`, `BureauSectionHeader`, and
   `BureauPerforation` in `lib/widgets/bureau_motifs.dart`.
+- **Brand mark**: an ink lens with a redaction bar, drawn in-app by
+  `LeakLensMark` and generated for Android, iOS, and web from one geometry
+  source. See [`docs/BRAND.md`](docs/BRAND.md).
 - **Micro-interactions**: haptic feedback on security actions and copies,
   numbered file-tab navigation, and stamped severity counts. Motion is short
   (140–220 ms) and never decorative at the expense of the security posture.
