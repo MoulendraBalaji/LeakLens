@@ -46,6 +46,10 @@ jobs:
       - name: Install app dependencies
         run: flutter pub get
 
+      - name: Install engine dependencies
+        working-directory: packages/leaklens_engine
+        run: dart pub get
+
       - name: Check Dart formatting
         run: >-
           dart format --output=none --set-exit-if-changed
@@ -57,10 +61,6 @@ jobs:
 
       - name: Run app tests
         run: flutter test --coverage
-
-      - name: Install engine dependencies
-        working-directory: packages/leaklens_engine
-        run: dart pub get
 
       - name: Analyze engine
         working-directory: packages/leaklens_engine
