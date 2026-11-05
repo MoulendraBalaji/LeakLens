@@ -421,7 +421,7 @@ Phase 8 results (CI/CD):
   request: format check, app analyze, app tests with coverage, engine analyze,
   engine tests, and an explicit air-gap policy test.
 - On non-PR builds it compiles the release APK, asserts the package name
-  (`com.leaklens.leak_lens`), version code `2`, version name `1.1.0`, and runs
+  (`com.leaklens.leak_lens`), version code `3`, version name `1.2.0`, and runs
   `tool/assert_apk_permissions.sh` against the built artifact before uploading
   it. Tags matching `v*` publish the APK as a GitHub Release.
 - Flutter `3.44.6` and Java `17` are pinned in the workflow. Engine development

@@ -178,7 +178,7 @@ not overflow. The results action row wraps instead of clipping.
 
 Expected: no yellow/black overflow stripes anywhere. The buffer header
 ellipsizes the filename and character/line count instead of clipping. The
-masthead replaces the `v1.1` and `ON-DEVICE` stamps with a shield button that
+masthead replaces the `v1.2` and `ON-DEVICE` stamps with a shield button that
 still opens the on-device memo.
 
 4. Toggle light/dark from the masthead, then force-stop and relaunch.

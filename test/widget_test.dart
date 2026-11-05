@@ -46,7 +46,7 @@ void main() {
     // Brand + version badge.
     expect(find.text('LeakLens'), findsOneWidget);
     expect(find.byType(LeakLensMark), findsWidgets);
-    expect(find.text('v1.1'), findsOneWidget);
+    expect(find.text('v1.2'), findsOneWidget);
     expect(find.text('ON-DEVICE'), findsOneWidget);
 
     // Navigation labels.

@@ -149,7 +149,7 @@ class NeoAppBar extends StatelessWidget implements PreferredSizeWidget {
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(border: Border.all(color: c.border, width: 1)),
       child: Text(
-        'v1.1',
+        'v1.2',
         style: NeoTheme.fontMono(
           fontSize: 9.5,
           fontWeight: FontWeight.w700,

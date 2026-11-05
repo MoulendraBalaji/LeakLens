@@ -14,7 +14,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20On--Device-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MoulendraBalaji/LeakLens/releases)
 [![Security](https://img.shields.io/badge/Security-No%20Upload%20Path-10B981?style=for-the-badge&logo=shield&logoColor=white)](#-on-device-security-architecture)
 [![ML Kit](https://img.shields.io/badge/ML%20Kit-On--Device%20OCR-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/ml-kit)
-[![Release](https://img.shields.io/badge/Release-v1.1-F43F5E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/MoulendraBalaji/LeakLens/releases)
+[![Release](https://img.shields.io/badge/Release-v1.2-F43F5E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/MoulendraBalaji/LeakLens/releases)
 
 <br/>
 
@@ -323,7 +323,7 @@ AAPT2="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | ta
 > **Signing status:** the repository has no production keystore, so release
 > builds are currently signed with the Android debug key. Do not present them as
 > store-ready production artifacts. CI still verifies the package name
-> (`com.leaklens.leak_lens`), version `1.1.0 (2)`, and the permission allowlist.
+> (`com.leaklens.leak_lens`), version `1.2.0 (3)`, and the permission allowlist.
 
 You can install it directly onto your connected Android device using:
 ```bash
@@ -346,7 +346,7 @@ LeakLens includes an automated pipeline at
 - **Release build** on non-PR runs: compiles `app-release.apk`, verifies the
   package name, version code/name, and permission allowlist, then uploads the
   artifact.
-- **Releases**: pushing a tag matching `v*` (for example `v1.1`) publishes a
+- **Releases**: pushing a tag matching `v*` (for example `v1.2`) publishes a
   GitHub Release with the verified APK attached.
 
 Flutter `3.44.6` and Java `17` are pinned. See

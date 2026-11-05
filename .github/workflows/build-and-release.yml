@@ -117,7 +117,7 @@ jobs:
           test -x "$AAPT2"
           "$AAPT2" dump badging build/app/outputs/flutter-apk/app-release.apk \
             | tee /tmp/leaklens-badging.txt
-          grep -Eq "package: name='com\.leaklens\.leak_lens' versionCode='2' versionName='1\.1\.0'" \
+          grep -Eq "package: name='com\.leaklens\.leak_lens' versionCode='3' versionName='1\.2\.0'" \
             /tmp/leaklens-badging.txt
 
       - name: Assert no forbidden permissions

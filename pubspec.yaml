@@ -1,7 +1,7 @@
 name: leak_lens
 description: "LeakLens — on-device credential leak scanner. No network, no telemetry."
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.12.2

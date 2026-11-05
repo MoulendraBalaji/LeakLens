@@ -68,7 +68,7 @@ abstract final class ReportExporter {
           'tool': <String, Object?>{
             'driver': <String, Object?>{
               'name': 'LeakLens',
-              'semanticVersion': '1.1.0',
+              'semanticVersion': '1.2.0',
               'rules': rules,
             },
           },
