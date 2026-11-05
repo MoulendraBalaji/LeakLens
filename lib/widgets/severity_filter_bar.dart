@@ -53,7 +53,7 @@ class SeverityFilterBar extends StatelessWidget {
         : findings
               .where((Finding finding) => finding.severity == severity)
               .length;
-    final accent = severity?.color ?? c.cyan;
+    final accent = severity?.colorFor(c) ?? c.cyan;
     final enabled = count > 0;
     final ink = isSelected
         ? c.surface

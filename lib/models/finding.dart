@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:leaklens_engine/leaklens_engine.dart';
 
+import '../theme/neo_theme.dart';
+
 // The engine owns the immutable data model. The app only adds presentation
 // concerns, so there is exactly one definition of Finding and Severity.
 export 'package:leaklens_engine/leaklens_engine.dart'
@@ -8,28 +10,23 @@ export 'package:leaklens_engine/leaklens_engine.dart'
 
 /// Presentation-only mapping for engine severities.
 ///
-/// Kept out of the engine so it stays free of Flutter imports.
+/// Kept out of the engine so it stays free of Flutter imports. Colours are
+/// resolved from [NeoColors] rather than hard-coded, so severity accents follow
+/// the active READING ROOM / NIGHT ARCHIVE palette.
 extension SeverityPresentation on Severity {
-  Color get color {
+  Color colorFor(NeoColors colors) {
     switch (this) {
       case Severity.high:
-        return const Color(0xFFF43F5E);
+        return colors.red;
       case Severity.medium:
-        return const Color(0xFFF59E0B);
+        return colors.yellow;
       case Severity.low:
-        return const Color(0xFF38BDF8);
+        return colors.cyan;
     }
   }
 
-  Color get backgroundColor {
-    switch (this) {
-      case Severity.high:
-        return const Color(0x26F43F5E);
-      case Severity.medium:
-        return const Color(0x26F59E0B);
-      case Severity.low:
-        return const Color(0x2638BDF8);
-    }
+  Color backgroundColorFor(NeoColors colors) {
+    return colorFor(colors).withValues(alpha: colors.isDark ? 0.18 : 0.10);
   }
 
   IconData get icon {

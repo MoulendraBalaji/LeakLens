@@ -157,7 +157,7 @@ class _DetectorTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = NeoColors.of(context);
     final l10n = AppLocalizations.of(context);
-    final accent = rule.severity.color;
+    final accent = rule.severity.colorFor(c);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),

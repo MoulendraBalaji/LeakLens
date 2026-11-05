@@ -47,7 +47,7 @@ class _FindingCardState extends State<FindingCard> {
     final l10n = AppLocalizations.of(context);
     final finding = widget.finding;
     final sev = finding.severity;
-    final sevColor = sev.color;
+    final sevColor = sev.colorFor(c);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
