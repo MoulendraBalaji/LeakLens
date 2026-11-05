@@ -10,6 +10,7 @@
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.44.6-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.12.2-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
+[![CI](https://github.com/MoulendraBalaji/LeakLens/actions/workflows/build-and-release.yml/badge.svg)](https://github.com/MoulendraBalaji/LeakLens/actions/workflows/build-and-release.yml)
 [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20On--Device-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MoulendraBalaji/LeakLens/releases)
 [![Security](https://img.shields.io/badge/Security-No%20Upload%20Path-10B981?style=for-the-badge&logo=shield&logoColor=white)](#-on-device-security-architecture)
 [![ML Kit](https://img.shields.io/badge/ML%20Kit-On--Device%20OCR-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/ml-kit)
@@ -38,6 +39,7 @@
 - [Getting Started & Installation](#-getting-started--installation)
 - [Building the Release APK](#-building-the-release-apk)
 - [CI/CD & GitHub Actions](#-cicd--github-actions)
+- [Verification & Limitations](#-verification--limitations)
 - [Contributing](#-contributing)
 - [License](#-license)
 
@@ -45,7 +47,7 @@
 
 ## 🎯 Executive Overview
 
-**LeakLens** is a mobile security utility engineered for developers, devops teams, and security researchers. It transforms any mobile camera or clipboard buffer into a real-time credential auditor.
+**LeakLens** is a mobile security utility engineered for developers, devops teams, and security researchers. It transforms any mobile camera or clipboard buffer into an on-device credential auditor.
 
 Whether you are reviewing code on an external workstation, debugging terminal logs over a colleague's shoulder, or verifying your `.env` files before committing, **LeakLens catches hazardous credentials instantly**.
 
@@ -124,7 +126,7 @@ Sharing code for debugging without leaking tokens is seamless:
 Every detected secret produces an actionable security brief explaining:
 - **Blast Radius**: What services an attacker can compromise with this credential.
 - **Containment Guidance**: Exact vendor console steps to revoke and rotate the compromised credential.
-- **Local Gemma / MediaPipe Ready**: Designed with built-in prompts for upcoming offline local LLM expansion.
+- **Rule-based explanations**: Every finding carries a short, reviewed blast-radius and mitigation note. No LLM is bundled, downloaded, or claimed.
 
 ---
 
@@ -141,6 +143,7 @@ LeakLens is built so that scan data has no outbound path:
 | **Screenshots** | 🚫 **Blocked** by `FLAG_SECURE` on Android |
 | **Telemetry / Analytics** | 🚫 **None integrated** (no Firebase Analytics, Sentry, or Crashlytics) |
 | **Merged manifest** | ✅ **No `INTERNET` permission.** Debug, profile, and release variants strip it with `tools:node="remove"`. Only `CAMERA` and the AndroidX dynamic-receiver permission remain. |
+| **Policy drift** | 🧪 `test/no_network_policy_test.dart` scans every `lib/` source, direct dependency, the manifest, and the web entry; CI runs it explicitly. |
 
 The merged release manifest is the source of truth for runtime permissions, and `tool/assert_apk_permissions.ps1` fails the build check if a forbidden permission reappears. `docs/AUDIT.md` records the original provenance of every permission.
 
@@ -208,8 +211,13 @@ lib/
 
 packages/leaklens_engine/        # Dependency-free pure-Dart detection engine
 ├── lib/                         # Rules, redaction, overlap resolution, limits
-└── test/                        # 18 engine tests
+└── test/                        # 55 engine tests
 ```
+
+Test coverage is split between `test/` (112 Flutter unit/widget/policy tests)
+and `packages/leaklens_engine/test/` (55 pure-Dart tests). See
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full layer and state
+model.
 
 ---
 
@@ -230,14 +238,20 @@ packages/leaklens_engine/        # Dependency-free pure-Dart detection engine
 | **Bearer Tokens** | `Bearer [a-zA-Z0-9_\-\.]{24,}` | `HIGH` | Direct HTTP authentication bypass |
 | **High-Entropy Secret** | Shannon Entropy $H > 3.5$ on sensitive keys | `MED/HIGH`| Custom generated secrets, master passwords, salts |
 
+The app ships **26 detectors** in total. The table above lists the core families;
+the in-app **RULES** tab is the authoritative catalogue and includes the
+additional provider rules (OpenAI, Anthropic, Azure Storage, Twilio, SendGrid,
+npm, PyPI, GitLab, Discord webhooks, Telegram bots, Shopify, DigitalOcean,
+Hugging Face, and Groq).
+
 ---
 
 ## 🛠️ Getting Started & Installation
 
 ### Prerequisites
-- **Flutter SDK**: `^3.13.2` or later (tested on Flutter 3.47.2)
-- **Dart SDK**: `^3.13.2`
-- **Android SDK**: API level 21 (Lollipop) or higher (compileSdk: 37)
+- **Flutter SDK**: `3.44.6` (pinned in CI; Dart `3.12.2`)
+- **Dart SDK**: `^3.12.2`
+- **Android SDK**: `compileSdk 37`; `minSdk 24` (Flutter 3.44 default)
 - **Physical Device**: Required for testing camera OCR capabilities
 
 ### Local Setup
@@ -253,11 +267,20 @@ packages/leaklens_engine/        # Dependency-free pure-Dart detection engine
    flutter pub get
    ```
 
-3. **Verify code quality & run automated test suite**:
+3. **Verify code quality & run the automated suites**:
    ```bash
+   dart format --output=none --set-exit-if-changed lib test \
+     packages/leaklens_engine/lib packages/leaklens_engine/test
    flutter analyze
    flutter test
+   cd packages/leaklens_engine
+   dart pub get
+   dart analyze
+   dart test
    ```
+
+   The app suite includes the air-gap policy test, which fails if a network
+   client, remote URL, or forbidden Android permission is introduced.
 
 4. **Launch on an Android device or emulator**:
    ```bash
@@ -268,14 +291,14 @@ packages/leaklens_engine/        # Dependency-free pure-Dart detection engine
 
 ## 📦 Building the Release APK
 
-To build a standalone, signed production Android APK:
+To build the release Android APK:
 
 ```bash
 # Clean previous builds
 flutter clean
 flutter pub get
 
-# Compile optimized release APK
+# Compile the release APK
 flutter build apk --release
 ```
 
@@ -284,29 +307,88 @@ The compiled APK will be output to:
 build/app/outputs/flutter-apk/app-release.apk
 ```
 
+Verify the package, version, and permissions before installing:
+
+```bash
+# Linux/macOS
+AAPT2="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt2" \
+  tool/assert_apk_permissions.sh build/app/outputs/flutter-apk/app-release.apk
+```
+
+```powershell
+# Windows
+.\tool\assert_apk_permissions.ps1 -Apk build\app\outputs\flutter-apk\app-release.apk
+```
+
+> **Signing status:** the repository has no production keystore, so release
+> builds are currently signed with the Android debug key. Do not present them as
+> store-ready production artifacts. CI still verifies the package name
+> (`com.leaklens.leak_lens`), version `1.1.0 (2)`, and the permission allowlist.
+
 You can install it directly onto your connected Android device using:
 ```bash
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
+On Windows, build from a path without spaces if the native-assets hook fails
+with `objective_c` path-splitting errors.
+
 ---
 
 ## 🤖 CI/CD & GitHub Actions
 
-LeakLens includes an automated CI/CD pipeline configured at `.github/workflows/build-and-release.yml`:
+LeakLens includes an automated pipeline at
+`.github/workflows/build-and-release.yml`:
 
-- **Static Analysis**: Runs `flutter analyze` on every commit and pull request.
-- **Unit Testing**: Runs complete test suite with coverage checks.
-- **Automated Android Build**: Compiles release APK artifact on Ubuntu runners.
-- **Automated Releases**: Whenever a git tag matching `v*` (e.g. `v1.0`) is pushed, the workflow automatically publishes a GitHub Release and attaches the compiled `.apk` binary.
+- **Quality gate** on every push and pull request: Dart format check, app
+  `flutter analyze`, 112 app tests with coverage, engine `dart analyze`, 55
+  engine tests, and an explicit run of the air-gap policy test.
+- **Release build** on non-PR runs: compiles `app-release.apk`, verifies the
+  package name, version code/name, and permission allowlist, then uploads the
+  artifact.
+- **Releases**: pushing a tag matching `v*` (for example `v1.1`) publishes a
+  GitHub Release with the verified APK attached.
+
+Flutter `3.44.6` and Java `17` are pinned. See
+[`docs/REPORT.md`](docs/REPORT.md) for the verification record and the list of
+checks that still require physical hardware.
 
 ---
 
-## 🏷️ v1.0 Release
+## 🏷️ Releases
 
-You can download the pre-compiled production Android APK directly from the GitHub Releases section:
+Download the latest CI-built Android APK from the
+[GitHub Releases](https://github.com/MoulendraBalaji/LeakLens/releases) page.
+Release artifacts are debug-signed until a production keystore is configured.
 
-👉 **[Download LeakLens v1.0 APK](https://github.com/MoulendraBalaji/LeakLens/releases/tag/v1.0)**
+---
+
+## ✅ Verification & Limitations
+
+Verified in this repository:
+
+- 112 app tests and 55 engine tests pass; `flutter analyze` and `dart analyze`
+  report no issues.
+- Debug and release APKs build; the release artifact is checked for the
+  package name, version, and forbidden permissions.
+- The source-level air-gap policy test inspects all `lib/` sources, direct
+  dependencies, the Android manifest/network policy, and the web entry point.
+- Brand assets are generated from one geometry source and guarded by 38 asset
+  tests.
+
+Not verifiable without additional hardware or credentials:
+
+- Camera permission flow, live OCR/barcode inference, thermal behaviour, and
+  TalkBack on a physical Android device (no `adb`/emulator here).
+- Live AR overlay: **not implemented**; the app captures a still, decodes it,
+  and deletes it. See `docs/ARCHITECTURE.md` §3.
+- iOS build, camera, and icon/splash rendering (no macOS/Xcode).
+- Runtime packet capture and production signing.
+- First execution of the GitHub-hosted workflow (validated locally, remote run
+  happens after push).
+
+See [`docs/MANUAL_TESTS.md`](docs/MANUAL_TESTS.md) for the device test script
+and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the security model.
 
 ---
 

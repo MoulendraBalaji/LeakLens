@@ -1,7 +1,7 @@
-# LeakLens Architecture (Phases 1-6)
+# LeakLens Architecture (Phases 1-9)
 
-This document describes the foundation delivered in Phase 1. It is the reference
-for later phases; if code and this document disagree, the code wins and this
+This document is the architecture reference for the shipped app. It is updated
+with every phase; if code and this document disagree, the code wins and this
 document must be corrected in the same commit.
 
 ## 1. Layers
@@ -164,6 +164,7 @@ the redacted result.
 | Audio/storage | `RECORD_AUDIO` and legacy storage permissions removed from every merged manifest |
 | Backup | `allowBackup="false"`, `fullBackupContent="false"`, and exclusion rules for cloud backup and device transfer |
 | Cleartext | `usesCleartextTraffic="false"` plus a deny-cleartext network security config |
+| Policy drift | `test/no_network_policy_test.dart` scans every `lib/` source, the direct dependencies, the manifest, and the web entry for network APIs/URLs; CI runs it explicitly |
 
 Verified on the built release and debug APKs: only `CAMERA` and the AndroidX
 dynamic-receiver permission remain. `tool/assert_apk_permissions.ps1` (or the
@@ -222,6 +223,15 @@ All direct dependencies are pinned exactly. Each one is local-only:
 | `shared_preferences` | Theme preference and enabled detector IDs | None |
 | `intl` | Localization | None |
 
+`http` appears in `pubspec.lock` only as a transitive dependency of the desktop
+and web `image_picker` platform interfaces. No `lib/` source imports it, and the
+Android manifest removes `INTERNET`, so it cannot open a socket on the shipped
+Android build. `test/no_network_policy_test.dart` fails if a direct dependency
+or import is added.
+
+Engine development dependencies (`lints 6.1.0`, `test 1.33.0`) are pinned
+exactly as well, so the engine suite is reproducible outside the app lockfile.
+
 Typography uses the platform `serif` and `monospace` families with explicit
 fallbacks. `google_fonts` was removed in Phase 5, which also removed its
 transitive `jni` FFI plugin from the Linux plugin list. No font is fetched at
@@ -236,12 +246,20 @@ Run from a path without spaces (the Flutter/Dart native-assets hook currently
 fails when the project path contains spaces):
 
 ```powershell
-dart format --set-exit-if-changed lib test packages/leaklens_engine/lib packages/leaklens_engine/test
+dart format --output=none --set-exit-if-changed lib test packages/leaklens_engine/lib packages/leaklens_engine/test
 flutter analyze
 flutter test
 cd packages/leaklens_engine
+dart pub get
 dart analyze
 dart test
+```
+
+`test/no_network_policy_test.dart` is part of the app suite and can also be run
+alone to surface air-gap drift quickly:
+
+```powershell
+flutter test test/no_network_policy_test.dart
 ```
 
 After building an APK, assert its permissions:
@@ -376,6 +394,56 @@ Phase 6 results (brand system):
   rendering, and the in-app mark at extreme font scales; iOS icon/splash
   rendering is unverified without macOS/Xcode
 
+Phase 7 results (test hardening):
+
+- `SeverityPresentation` no longer hard-codes cyberpunk colours; severity
+  accents resolve from the active `NeoColors` palette (`colorFor` /
+  `backgroundColorFor`). Light and dark palettes are covered by
+  `test/severity_presentation_test.dart`.
+- New widget suites cover the status banner state machine (idle, scanning,
+  clean, partial, error, singular/plural counts, copy stamp), the severity
+  filter bar (counts, selection, disabled empty severities), and the privacy
+  shield (sealed copy, opaque cover in both palettes, no scan content).
+- `test/no_network_policy_test.dart` inspects every `lib/` Dart source, the
+  direct dependencies, the Android manifest and network policy, and the web
+  entry point for network APIs, remote URLs, and forbidden permissions.
+- `packages/leaklens_engine/test/catalogue_test.dart` guards unique namespaced
+  rule IDs, actionable metadata, immutability, determinism, benign-text
+  behaviour, and full redaction for every one of the 26 rules.
+- `flutter analyze`: no issues
+- `flutter test`: 112/112 passing
+- engine `dart analyze`: no issues
+- engine `dart test`: 55/55 passing
+
+Phase 8 results (CI/CD):
+
+- `.github/workflows/build-and-release.yml` now runs, on every push and pull
+  request: format check, app analyze, app tests with coverage, engine analyze,
+  engine tests, and an explicit air-gap policy test.
+- On non-PR builds it compiles the release APK, asserts the package name
+  (`com.leaklens.leak_lens`), version code `2`, version name `1.1.0`, and runs
+  `tool/assert_apk_permissions.sh` against the built artifact before uploading
+  it. Tags matching `v*` publish the APK as a GitHub Release.
+- Flutter `3.44.6` and Java `17` are pinned in the workflow. Engine development
+  dependencies are pinned in `packages/leaklens_engine/pubspec.yaml`.
+- The workflow YAML parses successfully and every command was run locally; the
+  GitHub-hosted execution itself is recorded in `docs/REPORT.md` as a remote
+  verification item until the branch is pushed.
+
+Phase 9 results (documentation and final delivery):
+
+- `README.md` now matches the shipped toolchain (Flutter 3.44.6, Dart 3.12.2,
+  minSdk 24), removes the unsupported local-LLM claim, distinguishes the
+  transitive `http` package from an app network path, and documents the
+  debug-signing status.
+- `docs/REPORT.md` records the phase inventory, exact test counts, APK size,
+  SHA-256, package/version, permission dump, merged-manifest flags, CI design,
+  security model, and every unverified item.
+- The final release APK is built from a space-free copy and re-checked with
+  `tool/assert_apk_permissions.ps1`; see the report for the artifact hash.
+- No app code changed in this phase, so the Phase 7/8 test counts and APK
+  package/version remain the final evidence.
+
 ## 8. Unverified in this environment
 
 - Camera permission flow, preview lifecycle, ML Kit OCR/barcode inference, and
@@ -388,4 +456,7 @@ Phase 6 results (brand system):
   space-free path (used above) is required in this environment.
 - Runtime network egress. No packet capture was performed; the OS now has no
   INTERNET permission to grant, but traffic was not observed on a device.
+- GitHub-hosted CI execution. The workflow is validated locally (YAML parse plus
+  every command), but its first remote run happens only after the branch is
+  pushed.
 - Production signing (the current release artifact is debug-signed).
