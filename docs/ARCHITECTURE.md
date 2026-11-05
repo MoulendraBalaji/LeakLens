@@ -426,9 +426,10 @@ Phase 8 results (CI/CD):
   it. Tags matching `v*` publish the APK as a GitHub Release.
 - Flutter `3.44.6` and Java `17` are pinned in the workflow. Engine development
   dependencies are pinned in `packages/leaklens_engine/pubspec.yaml`.
-- The workflow YAML parses successfully and every command was run locally; the
-  GitHub-hosted execution itself is recorded in `docs/REPORT.md` as a remote
-  verification item until the branch is pushed.
+- The workflow YAML parses successfully and every command was run locally. The
+  GitHub-hosted runs are recorded in `docs/REPORT.md`: run `42025937301` passed
+  on `main`, and tag run `42028226855` passed end-to-end, including the release
+  publication.
 
 Phase 9 results (documentation and final delivery):
 
@@ -456,7 +457,4 @@ Phase 9 results (documentation and final delivery):
   space-free path (used above) is required in this environment.
 - Runtime network egress. No packet capture was performed; the OS now has no
   INTERNET permission to grant, but traffic was not observed on a device.
-- GitHub-hosted CI execution. The workflow is validated locally (YAML parse plus
-  every command), but its first remote run happens only after the branch is
-  pushed.
 - Production signing (the current release artifact is debug-signed).

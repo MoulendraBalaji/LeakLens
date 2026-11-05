@@ -384,8 +384,6 @@ Not verifiable without additional hardware or credentials:
   and deletes it. See `docs/ARCHITECTURE.md` §3.
 - iOS build, camera, and icon/splash rendering (no macOS/Xcode).
 - Runtime packet capture and production signing.
-- First execution of the GitHub-hosted workflow (validated locally, remote run
-  happens after push).
 
 See [`docs/MANUAL_TESTS.md`](docs/MANUAL_TESTS.md) for the device test script
 and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the security model.

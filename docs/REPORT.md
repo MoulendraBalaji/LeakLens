@@ -4,7 +4,8 @@ Status: **complete and verified to the limit of this environment**.
 
 - Date: 2026-11-05
 - Repository: `https://github.com/MoulendraBalaji/LeakLens`
-- Branch delivered to `main`: `phase-6-brand` (fast-forward)
+- Branch delivered to `main`: release commit `864d965` (`release: bump version to 1.2.0 (3)`), followed by this documentation update
+- Published release: `v1.2.0` with a CI-built, permission-verified APK
 - Local OS: Windows 11 Home Single Language
 - Toolchain: Flutter 3.44.6 (stable), Dart 3.12.2, JDK 24 local (CI pins JDK 17),
   Android SDK build-tools 37.0.0
@@ -93,10 +94,11 @@ flutter build apk --release
 | Property | Value |
 |---|---|
 | Artifact | `build/app/outputs/flutter-apk/app-release.apk` |
-| Size | 105,949,231 bytes (101.0 MiB) |
-| SHA-256 | `48a0e3c254d4bcf7247556612d031ea6d2938d0f24997c55862f2625454c9c31` |
+| Published release | [`v1.2.0`](https://github.com/MoulendraBalaji/LeakLens/releases/tag/v1.2.0) (CI-built APK, downloaded and re-verified locally) |
+| Size | 105,949,123 bytes (101.0 MiB) |
+| SHA-256 | `9a3a20c4e86d3edcc4661d0f52e2cb43fe01ca58324243176becd31706f4d2db` |
 | Package | `com.leaklens.leak_lens` |
-| Version | `1.1.0` (versionCode `2`) |
+| Version | `1.2.0` (versionCode `3`) |
 | Application label | `LeakLens` |
 | Signing | **Android debug key** (no production keystore exists) |
 
@@ -158,8 +160,14 @@ cannot open a socket.
 - Pins Flutter 3.44.6 and Java 17; uses least-privilege permissions and
   concurrency cancellation.
 
-The YAML parses and every command was executed locally. The first GitHub-hosted
-run is pending the push to `main`.
+The workflow has run on GitHub:
+
+- `42025937301` (push to `main`) — **success** after fixing the engine
+  dependency ordering (`f6ea224`).
+- `42028226855` (tag `v1.2.0`) — **success**; quality gate, release build,
+  package/version/permission assertions, artifact upload, and GitHub Release
+  publication all passed. The release asset was downloaded and its package,
+  version, permissions, size, and SHA-256 were re-verified locally.
 
 ---
 
@@ -200,16 +208,14 @@ These are real gaps, not implementation claims:
 5. **No packet capture.** The source/manifest policy proves there is no
    `INTERNET` permission and no network client, but runtime egress was not
    observed on a device.
-6. **GitHub-hosted CI has not run yet.** The workflow is locally validated; its
-   first remote execution happens after the push.
-7. **OneDrive path with spaces.** Building directly from the original path fails
+6. **OneDrive path with spaces.** Building directly from the original path fails
    in the `objective_c` native-assets hook. Use a space-free copy such as
    `C:\leaklens_build`.
-8. **Temp PNG during OCR.** `InputImage.fromBytes` in the bundled ML Kit path
+7. **Temp PNG during OCR.** `InputImage.fromBytes` in the bundled ML Kit path
    does not accept PNG/JPEG bytes, so an ephemeral temp PNG is written and
    deleted immediately after inference. It is covered by the janitor but is a
    transient on-disk artifact.
-9. **Brand PNGs are Windows-rendered.** No SVG rasterizer is available, so the
+8. **Brand PNGs are Windows-rendered.** No SVG rasterizer is available, so the
    generated PNG exports use the local Windows Georgia/Consolas fonts. The SVG
    masters are the source of truth.
 
