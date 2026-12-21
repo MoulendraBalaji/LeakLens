@@ -11,6 +11,8 @@ pub mod detectors;
 pub mod entropy;
 /// Masked finding types, spans, signals, and previews.
 pub mod finding;
+/// Length-preserving text redaction.
+pub mod redaction;
 /// Deterministic scan pipeline and results.
 pub mod scan;
 /// Transparent exposure score and breakdown.

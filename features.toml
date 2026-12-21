@@ -72,7 +72,7 @@ evidence = ["docs/evidence/p0.8-proof.md"]
 id = "P0.9"
 name = "Length-aware text redaction"
 verb = "SEAL"
-status = "planned"
+status = "done"
 acceptance = "Overlaps, Unicode, PEM blocks, and length preservation hold under property tests."
 evidence = ["docs/evidence/p0.9-text-redaction.md"]
 

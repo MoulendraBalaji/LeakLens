@@ -27,7 +27,7 @@ refreshed in the same commit that changes a listed file.
 | `docs\PROGRESS.md` | 39 | Progress ledger. |
 | `docs\RESEARCH.md` | 51 | Stage 0 research record. |
 | `docs\NOVELTY.md` | 26 | Novelty survey; prevents unsupported marketing claims. |
-| `docs\EXCEPTIONS.md` | 70 | This register; self count filled after write. |
+| `docs\EXCEPTIONS.md` | 71 | This register; self count filled after write. |
 | `docs\UNSAFE.md` | 14 | Unsafe-code register; currently empty. |
 | `docs\UI_SKILLS_COMPLIANCE.md` | 189 | Required UI-skill mapping. |
 | `docs\toolchain-evidence.txt` | 50 | Toolchain and hello-world evidence. |
@@ -47,9 +47,10 @@ refreshed in the same commit that changes a listed file.
 | `docs\ui-skills\animate-emilkowalski.txt` | 213 | Saved UI skill. |
 | `docs\ui-skills\animation-performance.txt` | 226 | Saved UI skill. |
 | `docs\ui-skills\improve-ui-audit-stage1.txt` | 16 | Saved Stage 1 UI audit. |
-| `docs\evidence\p0.1-detectors.md` | 54 | Stage 2 detector evidence. |
+| `docs\evidence\p0.1-detectors.md` | 61 | Stage 2 detector evidence. |
 | `docs\evidence\p0.2-score.md` | 43 | Stage 2 scoring evidence. |
 | `docs\evidence\p0.6-entropy.md` | 24 | Stage 2 entropy evidence. |
+| `docs\evidence\p0.9-text-redaction.md` | 39 | Stage 2 text-redaction evidence. |
 
 ## Planned exceptions (not present in Stage 1)
 
