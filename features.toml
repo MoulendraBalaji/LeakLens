@@ -8,7 +8,7 @@ version = 1
 id = "P0.1"
 name = "Multi-signal detection engine"
 verb = "MEASURE"
-status = "planned"
+status = "done"
 acceptance = "Regex, validators, entropy, and context signals produce explainable findings with no I/O."
 evidence = ["docs/evidence/p0.1-detectors.md"]
 
@@ -16,7 +16,7 @@ evidence = ["docs/evidence/p0.1-detectors.md"]
 id = "P0.2"
 name = "Exposure Score"
 verb = "MEASURE"
-status = "planned"
+status = "done"
 acceptance = "Score is a transparent function of finding types and severities; breakdown is shown in UI."
 evidence = ["docs/evidence/p0.2-score.md"]
 
@@ -48,7 +48,7 @@ evidence = ["docs/evidence/p0.5-vault.md"]
 id = "P0.6"
 name = "Entropy Topography"
 verb = "MEASURE"
-status = "planned"
+status = "in_progress"
 acceptance = "Heat map is derived from detector output and carries an explanatory legend."
 evidence = ["docs/evidence/p0.6-entropy.md"]
 

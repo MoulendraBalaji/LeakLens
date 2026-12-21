@@ -1,10 +1,24 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
-//! `LeakLens` core engine.
+//! `LeakLens` core engine: pure Rust detection, scoring, and redaction.
 //!
-//! Stage 1 foundation stub. Detection/scoring/redaction land in Stage 2.
+//! This crate performs no I/O and has no UI dependencies. Raw input is held in
+//! [`secret::SecretInput`]; findings never retain secret text.
 
-/// Crate marker for the Stage 1 workspace skeleton.
+/// Vendor-pattern and structural detectors.
+pub mod detectors;
+/// Shannon entropy helpers used by the entropy signal.
+pub mod entropy;
+/// Masked finding types, spans, signals, and previews.
+pub mod finding;
+/// Deterministic scan pipeline and results.
+pub mod scan;
+/// Transparent exposure score and breakdown.
+pub mod score;
+/// Masked, zeroizing input container.
+pub mod secret;
+
+/// Stable marker indicating the Stage 2 engine is present.
 pub const fn crate_ready() -> bool {
     true
 }

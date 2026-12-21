@@ -9,7 +9,12 @@ repository.workspace = true
 description = "LeakLens detection/redaction engine (no I/O, no UI)"
 
 [dependencies]
+regex = "1.11"
+secrecy = "0.10"
+zeroize = "1.8"
+
+[dev-dependencies]
+proptest = "1.7"
 
 [lints]
 workspace = true
-
