@@ -23,6 +23,7 @@
 ## Stage 1 — Foundation (complete)
 - Rust workspace, five library crates, and `xtask` exist.
 - `cargo xtask verify` runs fmt, clippy, tests, cargo-deny, cargo-audit, Android check, and skips iOS off macOS.
+- `cargo xtask verify-history` re-runs the suite for every rewrite commit before PR.
 - Local `cargo xtask verify`: **OK** before the foundation commit and again after Flutter removal.
 - Flutter/Dart/Kotlin/Swift project files were removed in their own commit; generated leftovers were deleted.
 - No Kotlin/Swift/Dart app logic remains on `rust-rewrite`.

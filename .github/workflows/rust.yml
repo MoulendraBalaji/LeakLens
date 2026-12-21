@@ -50,6 +50,9 @@ jobs:
       - name: Run xtask verify
         run: cargo xtask verify
 
+      - name: Verify history
+        run: cargo xtask verify-history
+
   ios-macos:
     name: iOS compile checks (macOS only)
     runs-on: macos-15

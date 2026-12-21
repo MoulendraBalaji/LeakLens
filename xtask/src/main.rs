@@ -26,6 +26,8 @@ struct Cli {
 enum Commands {
     /// Run the standard verification suite (green-commit gate).
     Verify,
+    /// Verify every rewrite commit with the standard suite.
+    VerifyHistory,
     /// Format check only.
     Fmt,
     /// Clippy across the workspace.
@@ -49,6 +51,7 @@ fn main() -> Result<()> {
     let root = workspace_root()?;
     match cli.command {
         Commands::Verify => verify(&root),
+        Commands::VerifyHistory => verify_history(&root),
         Commands::Fmt => cmd(&root, "cargo", &["fmt", "--all", "--check"], &[]),
         Commands::Clippy => clippy(&root),
         Commands::Test => cmd(
@@ -80,6 +83,66 @@ fn verify(root: &Path) -> Result<()> {
     ios_check(root)?;
     println!("xtask verify: OK");
     Ok(())
+}
+
+fn verify_history(root: &Path) -> Result<()> {
+    let base = if git_output(root, &["rev-parse", "--verify", "main"]).is_ok() {
+        git_output(root, &["merge-base", "main", "HEAD"])?
+    } else {
+        git_output(root, &["rev-list", "--max-parents=0", "HEAD"])?
+    };
+    let range = format!("{}..HEAD", base.trim());
+    let commits = git_output(root, &["rev-list", "--reverse", &range])?;
+    for sha in commits.lines().filter(|line| !line.is_empty()) {
+        let short: String = sha.chars().take(12).collect();
+        let worktree = history_temp_root()?.join(format!("leaklens-verify-{short}"));
+        if worktree.exists() {
+            fs::remove_dir_all(&worktree)
+                .with_context(|| format!("cannot remove stale worktree {}", worktree.display()))?;
+        }
+        let worktree_text = worktree.display().to_string();
+        cmd(
+            root,
+            "git",
+            &["worktree", "add", "--detach", &worktree_text, sha],
+            &[],
+        )?;
+        let verify_result = cmd(&worktree, "cargo", &["xtask", "verify"], &[]);
+        let cleanup_result = cmd(
+            root,
+            "git",
+            &["worktree", "remove", "--force", &worktree_text],
+            &[],
+        );
+        verify_result.with_context(|| format!("verify failed at commit {short}"))?;
+        cleanup_result?;
+    }
+    println!("xtask verify-history: OK");
+    Ok(())
+}
+
+fn history_temp_root() -> Result<PathBuf> {
+    let base = if cfg!(windows) {
+        let local = env::var("LOCALAPPDATA").context("LOCALAPPDATA not set")?;
+        PathBuf::from(local).join("Temp").join("opencode")
+    } else {
+        env::temp_dir().join("opencode")
+    };
+    let root = base.join("xtask-history");
+    fs::create_dir_all(&root).with_context(|| format!("cannot create {}", root.display()))?;
+    Ok(root)
+}
+
+fn git_output(root: &Path, args: &[&str]) -> Result<String> {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .with_context(|| format!("failed to spawn git {}", args.join(" ")))?;
+    if !output.status.success() {
+        bail!("git {} failed", args.join(" "));
+    }
+    String::from_utf8(output.stdout).context("git output is not UTF-8")
 }
 
 fn clippy(root: &Path) -> Result<()> {

@@ -22,13 +22,15 @@ All project commands run from PowerShell through the Rust `xtask`:
 
 ```powershell
 cargo xtask verify
+cargo xtask verify-history
 cargo xtask android-check
 cargo xtask ios-check
 ```
 
 `cargo xtask verify` runs formatting, clippy, tests, dependency-policy checks,
-advisory audit, and the Android target check. iOS checks are skipped on Windows
-and run only on a GitHub Actions macOS runner.
+advisory audit, and the Android target check. `cargo xtask verify-history`
+repeats the suite for every commit on the branch before a PR. iOS checks are
+skipped on Windows and run only on a GitHub Actions macOS runner.
 
 Host evidence is recorded in `docs/toolchain-evidence.txt`.
 

@@ -13,18 +13,18 @@ refreshed in the same commit that changes a listed file.
 | File | Lines | Justification |
 |---|---:|---|
 | `.cargo\config.toml` | 8 | Cargo alias/config; build tooling only. |
-| `.github\workflows\rust.yml` | 69 | GitHub Actions workflow; generated/templated CI config, `pwsh` only. |
+| `.github\workflows\rust.yml` | 72 | GitHub Actions workflow; generated/templated CI config, `pwsh` only. |
 | `.gitignore` | 10 | VCS config; no app logic. |
 | `Cargo.toml` | 42 | Workspace manifest; build metadata only. |
 | `Cargo.lock` | 213 | Pinned dependency graph for reproducible verification. |
 | `LICENSE` | 21 | Legal text. |
-| `README.md` | 42 | Project documentation. |
+| `README.md` | 44 | Project documentation. |
 | `deny.toml` | 46 | Dependency-policy config; enforces the air gap. |
 | `rust-toolchain.toml` | 5 | Toolchain pin; build config only. |
 | `DESIGN.md` | 35 | Design decisions; YAML frontmatter validated by `@google/design.md`. |
 | `features.toml` | 133 | Feature ledger and acceptance criteria. |
 | `docs\VISION.md` | 41 | Product documentation. |
-| `docs\PROGRESS.md` | 38 | Progress ledger. |
+| `docs\PROGRESS.md` | 39 | Progress ledger. |
 | `docs\RESEARCH.md` | 51 | Stage 0 research record. |
 | `docs\NOVELTY.md` | 26 | Novelty survey; prevents unsupported marketing claims. |
 | `docs\EXCEPTIONS.md` | 67 | This register; self count filled after write. |
