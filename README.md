@@ -12,8 +12,8 @@ The product has three verbs:
 
 ## Current status
 
-Stage 1 (workspace, verification tooling, policy docs, and Flutter removal) is in
-progress on branch `rust-rewrite`. This is not a usable mobile app yet. Do not
+Stage 1 (workspace, verification tooling, policy docs, and Flutter removal) is
+complete on branch `rust-rewrite`. This is not a usable mobile app yet. Do not
 interpret the current build as a shipped product.
 
 ## Development

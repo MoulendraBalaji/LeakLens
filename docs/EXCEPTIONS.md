@@ -24,7 +24,7 @@ refreshed in the same commit that changes a listed file.
 | `DESIGN.md` | 35 | Design decisions; YAML frontmatter validated by `@google/design.md`. |
 | `features.toml` | 133 | Feature ledger and acceptance criteria. |
 | `docs\VISION.md` | 41 | Product documentation. |
-| `docs\PROGRESS.md` | 37 | Progress ledger. |
+| `docs\PROGRESS.md` | 38 | Progress ledger. |
 | `docs\RESEARCH.md` | 51 | Stage 0 research record. |
 | `docs\NOVELTY.md` | 26 | Novelty survey; prevents unsupported marketing claims. |
 | `docs\EXCEPTIONS.md` | 67 | This register; self count filled after write. |

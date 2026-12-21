@@ -1,6 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!--
-      Profile builds intentionally carry no network permission either. See the
-      debug manifest note about temporary local tooling changes.
-    -->
-</manifest>

@@ -1,9 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!--
-      Development builds intentionally carry no network permission either.
-      This keeps every build variant consistent with the shipped security
-      guarantee. Flutter hot reload over the VM service may not attach without
-      INTERNET; if you need it locally, add the permission temporarily to this
-      file and never commit or distribute that change.
-    -->
-</manifest>
