@@ -1,0 +1,8 @@
+[alias]
+xtask = "run --package xtask --"
+
+[build]
+# Keep builds reproducible; the target is chosen by each xtask command.
+
+[target.aarch64-linux-android]
+# CC/AR/linker are supplied by `cargo xtask android-check` from the NDK.

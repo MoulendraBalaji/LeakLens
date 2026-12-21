@@ -1,0 +1,16 @@
+## Design language
+- Audited surface: none; Stage 1 contains no rendered product surface.
+- Design sources: DESIGN.md, docs/ui-skills/*.
+- Documented decisions: field-instrument direction; Rust-owned state; Tailwind defaults until a named token set exists.
+- Governing owners and consumers: none yet; no UI components exist in the workspace.
+- Explicit exceptions: None documented.
+
+## Findings
+No supported findings were found.
+
+## Improve first
+No supported recommendation.
+
+## Design.md validation
+- `npx @google/design.md@0.5.0 lint DESIGN.md`: 0 errors, 0 warnings, 6 info (declared omissions).
+- `npx @google/design.md@0.5.0 export --format css-tailwind DESIGN.md`: exit 0; no token categories were populated, so no export file was retained.

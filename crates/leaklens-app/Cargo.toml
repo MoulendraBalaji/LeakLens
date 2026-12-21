@@ -1,0 +1,15 @@
+[package]
+name = "leaklens-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "LeakLens Dioxus app shell (Stage 1 stub)"
+
+[dependencies]
+
+[lints]
+workspace = true
+

@@ -1,0 +1,133 @@
+# Feature ledger for the Rust rewrite.
+# `status` values: planned | in_progress | done | dropped
+# `evidence` paths must be committed before a feature can be marked done.
+
+version = 1
+
+[[feature]]
+id = "P0.1"
+name = "Multi-signal detection engine"
+verb = "MEASURE"
+status = "planned"
+acceptance = "Regex, validators, entropy, and context signals produce explainable findings with no I/O."
+evidence = ["docs/evidence/p0.1-detectors.md"]
+
+[[feature]]
+id = "P0.2"
+name = "Exposure Score"
+verb = "MEASURE"
+status = "planned"
+acceptance = "Score is a transparent function of finding types and severities; breakdown is shown in UI."
+evidence = ["docs/evidence/p0.2-score.md"]
+
+[[feature]]
+id = "P0.3"
+name = "Live Lens"
+verb = "MEASURE"
+status = "planned"
+acceptance = "Camera frames are sampled, OCR runs off the UI path, and overlays remain frame-stable."
+evidence = ["docs/evidence/p0.3-live-lens.md", "docs/evidence/g1-frame-pacing.md"]
+
+[[feature]]
+id = "P0.4"
+name = "Secret Sonar"
+verb = "MEASURE"
+status = "planned"
+acceptance = "Optional haptic/audio density feedback respects reduced-motion and mute settings."
+evidence = ["docs/evidence/p0.4-sonar.md"]
+
+[[feature]]
+id = "P0.5"
+name = "Fingerprint Vault"
+verb = "MEASURE"
+status = "planned"
+acceptance = "Only keyed hashes are persisted; raw registration input is masked and zeroized."
+evidence = ["docs/evidence/p0.5-vault.md"]
+
+[[feature]]
+id = "P0.6"
+name = "Entropy Topography"
+verb = "MEASURE"
+status = "planned"
+acceptance = "Heat map is derived from detector output and carries an explanatory legend."
+evidence = ["docs/evidence/p0.6-entropy.md"]
+
+[[feature]]
+id = "P0.7"
+name = "Irreversible image redaction"
+verb = "SEAL"
+status = "planned"
+acceptance = "Solid bars replace detected regions and metadata is stripped from the exported image."
+evidence = ["docs/evidence/p0.7-redaction.md"]
+
+[[feature]]
+id = "P0.8"
+name = "Redaction Proof"
+verb = "PROVE"
+status = "planned"
+acceptance = "Sealed output is re-scanned; the receipt records pass/fail and detector version."
+evidence = ["docs/evidence/p0.8-proof.md"]
+
+[[feature]]
+id = "P0.9"
+name = "Length-aware text redaction"
+verb = "SEAL"
+status = "planned"
+acceptance = "Overlaps, Unicode, PEM blocks, and length preservation hold under property tests."
+evidence = ["docs/evidence/p0.9-text-redaction.md"]
+
+[[feature]]
+id = "P1.10"
+name = "Airlock share target"
+verb = "SEAL"
+status = "planned"
+acceptance = "Incoming shared text/images are scanned and cleaned before any onward share."
+evidence = ["docs/evidence/p1.10-airlock.md"]
+
+[[feature]]
+id = "P1.11"
+name = "Burn Session"
+verb = "PROVE"
+status = "planned"
+acceptance = "Session data is zeroized on exit; OS-level residue limitations are documented."
+evidence = ["docs/evidence/p1.11-burn.md"]
+
+[[feature]]
+id = "P1.12"
+name = "Picker import and diff-only scan"
+verb = "MEASURE"
+status = "planned"
+acceptance = "Imports use system picker with no broad storage permission; diff mode scans added lines only."
+evidence = ["docs/evidence/p1.12-import.md"]
+
+[[feature]]
+id = "P1.13"
+name = "Offline rotation runbooks"
+verb = "PROVE"
+status = "planned"
+acceptance = "Runbooks are embedded and no link is opened automatically."
+evidence = ["docs/evidence/p1.13-runbooks.md"]
+
+[[feature]]
+id = "P1.14"
+name = "Reports (JSON, Markdown, SARIF)"
+verb = "PROVE"
+status = "planned"
+acceptance = "Reports are masked by default and SARIF validates against 2.1.0 schema."
+evidence = ["docs/evidence/p1.14-reports.md"]
+
+[[feature]]
+id = "P2.15"
+name = "PROVE screen"
+verb = "PROVE"
+status = "planned"
+acceptance = "Shows runtime permission/network evidence, SBOM reference, and how to verify locally."
+evidence = ["docs/evidence/p2.15-prove.md"]
+
+[[feature]]
+id = "P2.16"
+name = "Custom rules and masked history"
+verb = "MEASURE"
+status = "planned"
+acceptance = "Custom rules are local-only; encrypted history is opt-in, masked, expiring, and wipeable."
+evidence = ["docs/evidence/p2.16-rules-history.md"]

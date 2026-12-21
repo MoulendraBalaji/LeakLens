@@ -1,0 +1,15 @@
+[package]
+name = "leaklens-vault"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "LeakLens fingerprint vault (hashed secrets only)"
+
+[dependencies]
+
+[lints]
+workspace = true
+

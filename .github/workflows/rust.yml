@@ -1,0 +1,69 @@
+name: rust-verify
+
+on:
+  push:
+    branches: [rust-rewrite]
+  pull_request:
+    branches: [main, rust-rewrite]
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  verify-windows:
+    name: fmt, clippy, tests, deny, audit, Android
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable long paths
+        run: git config --global core.longpaths true
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: x86_64-pc-windows-msvc,aarch64-linux-android
+
+      - name: Prepare MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: |
+          $sdk = $env:ANDROID_HOME
+          if (-not $sdk) { $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+          & (Join-Path $sdk 'cmdline-tools\latest\bin\sdkmanager.bat') --install 'ndk;28.2.13676358'
+          $ndk = Join-Path $sdk 'ndk\28.2.13676358'
+          "ANDROID_NDK_HOME=$ndk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install verification tools
+        run: |
+          cargo install cargo-deny --locked
+          cargo install cargo-audit --locked
+
+      - name: Run xtask verify
+        run: cargo xtask verify
+
+  ios-macos:
+    name: iOS compile checks (macOS only)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: aarch64-apple-ios
+
+      - name: Run iOS checks
+        run: cargo xtask ios-check
+
+      # IPA build is intentionally absent until the mobile shell lands in a
+      # later stage. When added, it must remain in this macOS-only job.

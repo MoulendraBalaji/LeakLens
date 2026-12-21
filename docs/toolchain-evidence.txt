@@ -1,0 +1,50 @@
+=== Toolchain versions ===
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-pc-windows-msvc
+release: 1.100.1
+LLVM version: 23.1.5
+---
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+release: 1.100.1
+commit-hash: 3acc79c0c841844675bc53a605922dbfc441e750
+commit-date: 2026-11-05
+host: x86_64-pc-windows-msvc
+libgit2: 1.9.6 (sys:0.21.0 vendored)
+libcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)
+os: Windows 10.0.26300 (Windows 11 CoreSingleLanguage) [64-bit]
+---
+rustup 1.29.3 (edbc831ce 2026-11-02)
+---
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+---
+clippy 0.1.100 (20ddd01716 2026-11-25)
+---
+cargo-deny 0.22.3
+---
+cargo-audit-audit 0.23.0
+---
+git version 2.50.1.windows.1
+---
+MSVC VS: 18.13.2
+link.exe: Microsoft (R) Incremental Linker Version 14.52.37032.0
+NDK: 28.2.13676358
+NDK linker: C:\Users\MOULENDRA BALAJI\AppData\Local\Android\Sdk\ndk\28.2.13676358\toolchains\llvm\prebuilt\windows-x86_64\bin\aarch64-linux-android24-clang.cmd
+Installed Rust targets:
+aarch64-linux-android
+armv7-linux-androideabi
+x86_64-linux-android
+x86_64-pc-windows-msvc
+
+=== Hello-world: x86_64-pc-windows-msvc ===
+compile_exit=0
+LeakLens hello world
+exe_bytes=133120
+
+=== Hello-world: aarch64-linux-android ===
+compile_exit=0
+elf_magic=7f 45 4c 46
+binary_bytes=4522936
+

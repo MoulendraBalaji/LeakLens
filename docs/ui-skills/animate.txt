@@ -1,0 +1,5 @@
+Ambiguous skill slug: animate
+Candidates:
+- emilkowalski/animate
+- pbakaus/animate
+- raphaelsalaja/animate
