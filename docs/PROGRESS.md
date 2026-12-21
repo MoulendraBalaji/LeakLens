@@ -24,16 +24,30 @@
 - Rust workspace, five library crates, and `xtask` exist.
 - `cargo xtask verify` runs fmt, clippy, tests, cargo-deny, cargo-audit, Android check, and skips iOS off macOS.
 - `cargo xtask verify-history` re-runs the suite for every rewrite commit before PR.
-- Local `cargo xtask verify`: **OK** before the foundation commit and again after Flutter removal.
 - Flutter/Dart/Kotlin/Swift project files were removed in their own commit; generated leftovers were deleted.
 - No Kotlin/Swift/Dart app logic remains on `rust-rewrite`.
 - Every commit was preceded by a green `cargo xtask verify`.
+
+## Stage 2 — Core engine (complete)
+- `leaklens-core` now provides `SecretInput`, mask-only findings, ten detectors,
+  deterministic scan/overlap resolution, published scoring, and length-preserving
+  text redaction.
+- `docs/adr/ADR-0009-core-detection-model.md` records the model.
+- Evidence: `docs/evidence/p0.1-detectors.md`, `p0.2-score.md`, `p0.6-entropy.md`,
+  `p0.9-text-redaction.md`.
+- Features P0.1, P0.2, P0.9 are `done`; P0.6 is `in_progress` because the heat
+  map UI is not built.
+- Tests at closeout: 25 core unit tests, 3 synthetic corpus tests, 3 Proptest
+  property tests, plus the other workspace stub tests. All green.
+- `cargo xtask verify` green before each Stage 2 commit; `cargo xtask verify-history`
+  green across the rewrite history.
 
 ## Open issues / risks
 1. Dioxus mobile/webview frame pacing (Gate G1) remains unproven; needs prototype measurement.
 2. OCR backend selection remains unproven; needs benchmark corpus and on-device runs.
 3. iOS compile/IPA requires GitHub Actions macOS runner; not run locally.
-4. Air-gap proof for Android merged manifest and binary symbols is implemented later in Stage 3; current deny bans are foundation only.
+4. Air-gap proof for Android merged manifest and binary symbols is implemented later; current deny bans are foundation only.
+5. Detector patterns and the 3.5 entropy threshold are initial heuristics; no real-world accuracy claim is made.
 
 ## Next step
-- Stop after Stage 1 for approval of findings, ADRs, and the Stage 2+/Gate G1 plan.
+- Stop after Stage 2 for approval before OCR benchmarking (Stage 3). Gate G1 remains a later stop.

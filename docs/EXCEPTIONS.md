@@ -24,15 +24,16 @@ refreshed in the same commit that changes a listed file.
 | `DESIGN.md` | 35 | Design decisions; YAML frontmatter validated by `@google/design.md`. |
 | `features.toml` | 133 | Feature ledger and acceptance criteria. |
 | `docs\VISION.md` | 41 | Product documentation. |
-| `docs\PROGRESS.md` | 39 | Progress ledger. |
+| `docs\PROGRESS.md` | 53 | Progress ledger. |
 | `docs\RESEARCH.md` | 51 | Stage 0 research record. |
 | `docs\NOVELTY.md` | 26 | Novelty survey; prevents unsupported marketing claims. |
-| `docs\EXCEPTIONS.md` | 71 | This register; self count filled after write. |
+| `docs\EXCEPTIONS.md` | 72 | This register; self count filled after write. |
 | `docs\UNSAFE.md` | 14 | Unsafe-code register; currently empty. |
 | `docs\UI_SKILLS_COMPLIANCE.md` | 189 | Required UI-skill mapping. |
 | `docs\toolchain-evidence.txt` | 50 | Toolchain and hello-world evidence. |
 | `docs\adr\ADR-0001-stage0-foundation.md` | 49 | ADR record. |
-| `docs\adr\README.md` | 8 | ADR index. |
+| `docs\adr\README.md` | 9 | ADR index. |
+| `docs\adr\ADR-0009-core-detection-model.md` | 38 | Stage 2 architecture decision record. |
 | `docs\ui-skills\start.txt` | 65 | Saved required command output. |
 | `docs\ui-skills\categories.txt` | 27 | Saved required command output. |
 | `docs\ui-skills\list.txt` | 120 | Saved required command output. |
