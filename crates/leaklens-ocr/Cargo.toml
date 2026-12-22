@@ -6,10 +6,16 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "LeakLens OCR trait and backends (on-device only)"
+description = "LeakLens OCR trait and embedded on-device backend"
 
 [dependencies]
+leaklens-core = { path = "../leaklens-core" }
+ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
+rten = { version = "0.28.0", default-features = false, features = ["onnx_format"] }
+sha2 = "0.10"
+
+[build-dependencies]
+sha2 = "0.10"
 
 [lints]
 workspace = true
-

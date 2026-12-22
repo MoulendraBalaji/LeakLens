@@ -31,6 +31,19 @@ impl SecretInput {
     pub(crate) fn as_str(&self) -> &str {
         self.inner.expose_secret()
     }
+
+    /// Returns `true` when `needle` occurs in this input.
+    ///
+    /// The comparison happens inside this crate so callers such as OCR checks
+    /// can test expected tokens without exposing or logging raw text.
+    pub fn contains_masked(&self, needle: &Self) -> bool {
+        self.as_str().contains(needle.as_str())
+    }
+
+    /// Returns `true` when both inputs contain the same text.
+    pub fn eq_masked(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
 }
 
 impl Clone for SecretInput {
@@ -97,5 +110,17 @@ mod tests {
         assert_eq!(secret.len(), 3);
         assert!(!secret.is_empty());
         assert!(SecretInput::new("").is_empty());
+    }
+
+    #[test]
+    fn masked_comparisons_do_not_expose_text() {
+        let input = SecretInput::new("prefix AKIAIOSFODNN7EXAMPLE suffix");
+        let token = SecretInput::new("AKIAIOSFODNN7EXAMPLE");
+        let missing = SecretInput::new("not-present");
+
+        assert!(input.contains_masked(&token));
+        assert!(!input.contains_masked(&missing));
+        assert!(input.eq_masked(&SecretInput::new("prefix AKIAIOSFODNN7EXAMPLE suffix")));
+        assert!(!input.eq_masked(&token));
     }
 }

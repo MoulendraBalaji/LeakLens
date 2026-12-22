@@ -21,7 +21,7 @@
 - Risk: Bridge overhead; must benchmark frame delivery and overlay sync.
 
 ## ADR-0004 — OCR engine strategy
-- Status: Accepted strategy; backend selection pending benchmark
+- Status: Accepted strategy; Rust `ocrs` baseline selected in ADR-0010 with measured limits; fallback still pending real-device evidence
 - Decision: Define `OcrEngine` trait in `leaklens-ocr`; benchmark pure-Rust backends first (`ocrs`/rten and a Paddle/MNN RTen path such as RustO stack where license/build fits). Select by measured accuracy/latency/memory/size on secret-shaped corpus.
 - Fallback: If Rust OCR accuracy insufficient, call platform on-device OCR (ML Kit bundled / Apple Vision) through JNI/objc2 behind same trait. No runtime model downloads.
 - Constraints: Verify crate versions/licenses/targets; pin model hashes; no network.

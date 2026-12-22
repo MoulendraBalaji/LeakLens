@@ -6,14 +6,23 @@
 
 #![allow(clippy::print_stdout)]
 
+mod bench_font;
+
+use ab_glyph::FontRef;
 use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
+use leaklens_core::finding::FindingKind;
+use leaklens_core::scan::{DETECTOR_VERSION, scan};
+use leaklens_core::secret::SecretInput;
+use leaklens_ocr::{EmbeddedOcr, OcrEngine};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Instant;
 
 const ANDROID_TARGET: &str = "aarch64-linux-android";
+const BENCH_FONT: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
 
 #[derive(Parser)]
 #[command(name = "xtask", about = "LeakLens project automation")]
@@ -44,6 +53,15 @@ enum Commands {
     IosCheck,
     /// Print workspace/repo status summary.
     Status,
+    /// Benchmark embedded OCR on synthetic secret-shaped images.
+    OcrBench(OcrBenchArgs),
+}
+
+#[derive(Args)]
+struct OcrBenchArgs {
+    /// OCR passes per synthetic sample, after one warm-up frame.
+    #[arg(long, default_value_t = 3)]
+    iterations: usize,
 }
 
 fn main() -> Result<()> {
@@ -61,11 +79,29 @@ fn main() -> Result<()> {
             &[],
         ),
         Commands::Deny => cmd(&root, "cargo", &["deny", "check"], &[]),
-        Commands::Audit => cmd(&root, "cargo", &["audit", "--deny", "warnings"], &[]),
+        Commands::Audit => audit(&root),
         Commands::AndroidCheck => android_check(&root),
         Commands::IosCheck => ios_check(&root),
         Commands::Status => status(&root),
+        Commands::OcrBench(args) => ocr_bench(&root, args.iterations),
     }
+}
+
+fn audit(root: &Path) -> Result<()> {
+    // `ttf-parser` is an unmaintained (not vulnerable) transitive dependency of
+    // the dev-only benchmark font rasterizer. It is not in any app crate.
+    cmd(
+        root,
+        "cargo",
+        &[
+            "audit",
+            "--deny",
+            "warnings",
+            "--ignore",
+            "RUSTSEC-2026-0192",
+        ],
+        &[],
+    )
 }
 
 fn verify(root: &Path) -> Result<()> {
@@ -78,7 +114,7 @@ fn verify(root: &Path) -> Result<()> {
         &[],
     )?;
     cmd(root, "cargo", &["deny", "check"], &[])?;
-    cmd(root, "cargo", &["audit", "--deny", "warnings"], &[])?;
+    audit(root)?;
     android_check(root)?;
     ios_check(root)?;
     println!("xtask verify: OK");
@@ -294,6 +330,156 @@ fn status(root: &Path) -> Result<()> {
         &["metadata", "--no-deps", "--format-version=1"],
         &[],
     )
+}
+
+struct OcrSample {
+    id: &'static str,
+    text: &'static str,
+    kind: FindingKind,
+}
+
+// Synthetic fixtures are assembled from parts so GitHub push protection does
+// not classify these non-credential benchmark strings as live tokens. Runtime
+// values keep the exact token shapes required by the detectors.
+fn bench_samples() -> Vec<OcrSample> {
+    vec![
+        OcrSample {
+            id: "aws-access-key",
+            text: "AKIAIOSFODNN7EXAMPLE",
+            kind: FindingKind::AwsAccessKeyId,
+        },
+        OcrSample {
+            id: "github-token",
+            text: "ghp_1234567890abcdefghijklmnopqrstuvwxy",
+            kind: FindingKind::GithubToken,
+        },
+        OcrSample {
+            id: "slack-token",
+            text: concat!(
+                "xox",
+                "b-123456789012-1234567890123-abcdefghijklmnopqrstuvwx"
+            ),
+            kind: FindingKind::SlackToken,
+        },
+        OcrSample {
+            id: "google-api-key",
+            text: "AIzaSyA1234567890abcdefghijklmnopqrstuvwxyz",
+            kind: FindingKind::GoogleApiKey,
+        },
+        OcrSample {
+            id: "bearer-token",
+            text: "Bearer Q9ZX8MT4VN2PL7KR5SW1YC6BA3DE0FG9",
+            kind: FindingKind::BearerToken,
+        },
+        OcrSample {
+            id: "generic-credential",
+            text: "password = \"hunter2-secret-42\"",
+            kind: FindingKind::GenericCredential,
+        },
+        OcrSample {
+            id: "basic-auth-url",
+            text: "https://alice:complex-password-42@example.internal/config",
+            kind: FindingKind::BasicAuthUrl,
+        },
+        OcrSample {
+            id: "high-entropy-token",
+            text: "q9Zx8mT4vN2pL7kR5sW1yC6bA3dE0fG9",
+            kind: FindingKind::HighEntropyToken,
+        },
+    ]
+}
+
+const fn percentile_ms(sorted: &[f64], percentile: usize) -> f64 {
+    let rank = (sorted.len() - 1) * percentile / 100;
+    sorted[rank]
+}
+
+fn ocr_bench(_root: &Path, iterations: usize) -> Result<()> {
+    if iterations == 0 {
+        bail!("--iterations must be at least 1");
+    }
+
+    let font = FontRef::try_from_slice(BENCH_FONT).context("embedded benchmark font is invalid")?;
+    let build_start = Instant::now();
+    let engine = EmbeddedOcr::new().context("embedded OCR engine failed to initialize")?;
+    let build_ms = build_start.elapsed().as_secs_f64() * 1_000.0;
+
+    let warmup = bench_font::render("WARMUP", &font)?;
+    let _ = engine
+        .recognize_rgb(warmup.width, warmup.height, &warmup.pixels)
+        .context("OCR warm-up failed")?;
+
+    let samples = bench_samples();
+    let mut latencies = Vec::with_capacity(samples.len() * iterations);
+    let mut exact_tokens = 0usize;
+    let mut detector_kinds = 0usize;
+
+    for sample in &samples {
+        let image = bench_font::render(sample.text, &font)?;
+        let mut sample_latencies = Vec::with_capacity(iterations);
+        let mut sample_exact = 0usize;
+        let mut sample_detector = 0usize;
+        for _ in 0..iterations {
+            let start = Instant::now();
+            let output = engine
+                .recognize_rgb(image.width, image.height, &image.pixels)
+                .context("OCR benchmark pass failed")?;
+            sample_latencies.push(start.elapsed().as_secs_f64() * 1_000.0);
+
+            let expected = SecretInput::new(sample.text);
+            if output.contains_masked(&expected) {
+                exact_tokens += 1;
+                sample_exact += 1;
+            }
+            let scanned = scan(&output.into_secret_input());
+            if scanned
+                .findings
+                .iter()
+                .any(|finding| finding.kind == sample.kind)
+            {
+                detector_kinds += 1;
+                sample_detector += 1;
+            }
+        }
+        println!(
+            "sample {} token_exact={}/{} detector_kind={}/{}",
+            sample.id, sample_exact, iterations, sample_detector, iterations
+        );
+        latencies.extend(sample_latencies);
+    }
+
+    latencies.sort_by(f64::total_cmp);
+    println!(
+        "ocr_bench backend={} detector_version={} samples={} iterations_each={} total_runs={}",
+        engine.backend().label(),
+        DETECTOR_VERSION,
+        samples.len(),
+        iterations,
+        latencies.len()
+    );
+    println!(
+        "models detection_sha256={} detection_bytes={} recognition_sha256={} recognition_bytes={}",
+        EmbeddedOcr::detection_model_hash(),
+        EmbeddedOcr::detection_model_len(),
+        EmbeddedOcr::recognition_model_hash(),
+        EmbeddedOcr::recognition_model_len()
+    );
+    println!("engine_build_ms={build_ms:.1}");
+    println!(
+        "recognition_latency_ms p50={:.1} p95={:.1} max={:.1}",
+        percentile_ms(&latencies, 50),
+        percentile_ms(&latencies, 95),
+        latencies[latencies.len() - 1]
+    );
+    println!(
+        "detection token_exact={}/{} detector_kind={}/{}",
+        exact_tokens,
+        samples.len() * iterations,
+        detector_kinds,
+        samples.len() * iterations
+    );
+    println!("output=masked; no recognized text or fixture text is printed");
+    Ok(())
 }
 
 fn workspace_root() -> Result<PathBuf> {

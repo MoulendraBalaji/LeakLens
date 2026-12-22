@@ -5,8 +5,8 @@ allowed exceptions: generated/templated platform or build files, documentation,
 styles/assets, and tool configuration. They contain no Kotlin/Swift/Dart app
 logic and no runtime network behavior.
 
-Line counts are recorded for the Stage 1 foundation state. They must be
-refreshed in the same commit that changes a listed file.
+Line counts are recorded for the foundation state and refreshed in the same
+commit that changes a listed file. Binary assets list their byte size instead.
 
 ## Current exceptions
 
@@ -16,24 +16,25 @@ refreshed in the same commit that changes a listed file.
 | `.github\workflows\rust.yml` | 72 | GitHub Actions workflow; generated/templated CI config, `pwsh` only. |
 | `.gitignore` | 10 | VCS config; no app logic. |
 | `Cargo.toml` | 42 | Workspace manifest; build metadata only. |
-| `Cargo.lock` | 213 | Pinned dependency graph for reproducible verification. |
+| `Cargo.lock` | 1065 | Pinned dependency graph for reproducible verification. |
 | `LICENSE` | 21 | Legal text. |
 | `README.md` | 44 | Project documentation. |
 | `deny.toml` | 46 | Dependency-policy config; enforces the air gap. |
 | `rust-toolchain.toml` | 5 | Toolchain pin; build config only. |
 | `DESIGN.md` | 35 | Design decisions; YAML frontmatter validated by `@google/design.md`. |
-| `features.toml` | 133 | Feature ledger and acceptance criteria. |
+| `features.toml` | 141 | Feature ledger and acceptance criteria. |
 | `docs\VISION.md` | 41 | Product documentation. |
-| `docs\PROGRESS.md` | 53 | Progress ledger. |
+| `docs\PROGRESS.md` | 77 | Progress ledger. |
 | `docs\RESEARCH.md` | 51 | Stage 0 research record. |
 | `docs\NOVELTY.md` | 26 | Novelty survey; prevents unsupported marketing claims. |
-| `docs\EXCEPTIONS.md` | 72 | This register; self count filled after write. |
+| `docs\EXCEPTIONS.md` | 81 | This register; self count filled after write. |
 | `docs\UNSAFE.md` | 14 | Unsafe-code register; currently empty. |
 | `docs\UI_SKILLS_COMPLIANCE.md` | 189 | Required UI-skill mapping. |
 | `docs\toolchain-evidence.txt` | 50 | Toolchain and hello-world evidence. |
 | `docs\adr\ADR-0001-stage0-foundation.md` | 49 | ADR record. |
-| `docs\adr\README.md` | 9 | ADR index. |
+| `docs\adr\README.md` | 10 | ADR index. |
 | `docs\adr\ADR-0009-core-detection-model.md` | 38 | Stage 2 architecture decision record. |
+| `docs\adr\ADR-0010-stage3-ocr.md` | 40 | Stage 3 OCR decision record with measured limitations. |
 | `docs\ui-skills\start.txt` | 65 | Saved required command output. |
 | `docs\ui-skills\categories.txt` | 27 | Saved required command output. |
 | `docs\ui-skills\list.txt` | 120 | Saved required command output. |
@@ -52,6 +53,14 @@ refreshed in the same commit that changes a listed file.
 | `docs\evidence\p0.2-score.md` | 43 | Stage 2 scoring evidence. |
 | `docs\evidence\p0.6-entropy.md` | 24 | Stage 2 entropy evidence. |
 | `docs\evidence\p0.9-text-redaction.md` | 39 | Stage 2 text-redaction evidence. |
+| `docs\evidence\stage3-ocr.md` | 89 | Stage 3 embedded OCR benchmark evidence. |
+| `assets\fonts\ATTRIBUTION.md` | 12 | Benchmark font source and hash attribution. |
+| `assets\fonts\DejaVuSans.ttf` | n/a (binary; 757076 bytes) | Benchmark-only local font; embedded in `xtask`, not app UI or runtime. |
+| `assets\fonts\LICENSE-DejaVu.txt` | 187 | Benchmark font license text. |
+| `assets\models\ATTRIBUTION.md` | 19 | OCR model source, license, and hash attribution. |
+| `assets\models\LICENSE-CC-BY-SA-4.0.txt` | 428 | OCR model license text. |
+| `assets\models\text-detection.onnx` | n/a (binary; 2499479 bytes) | Text-detection model; embedded and SHA-256 pinned at build and runtime. |
+| `assets\models\text-recognition.onnx` | n/a (binary; 9713177 bytes) | Text-recognition model; embedded and SHA-256 pinned at build and runtime. |
 
 ## Planned exceptions (not present in Stage 1)
 
@@ -59,7 +68,7 @@ These files are permitted when a later stage adds them. Each must be added to
 the table above with its actual line count in the introducing commit.
 
 | File pattern | Justification |
-|---|---|
+|---|
 | `android/**/AndroidManifest.xml`, `ios/**/Info.plist` | Generated/templated platform project files; must be asserted network-free. |
 | Local Tailwind CSS / compiled CSS | Styling asset; no remote CSS or fonts. |
 | Local SVG, font, and embedded model assets | Static assets; models hashed at build time. |

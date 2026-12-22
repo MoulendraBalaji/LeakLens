@@ -42,12 +42,36 @@
 - `cargo xtask verify` green before each Stage 2 commit; `cargo xtask verify-history`
   green across the rewrite history.
 
+## Stage 3 — On-device OCR (complete)
+- `leaklens-ocr` defines `OcrEngine` and implements only `OcrBackend::RustOcrs`
+  with `ocrs` 0.14 and `rten` 0.28; Paddle and platform backends remain
+  documented, unimplemented candidates.
+- Two ONNX models are committed under `assets/models/` and pinned by SHA-256 in
+  `crates/leaklens-ocr/build.rs`; `verify_embedded_models()` rechecks the
+  embedded bytes at runtime. No model is downloaded, opened, or written by the
+  app.
+- OCR output becomes `SecretInput` immediately. `OcrText` and `OcrError` are
+  masked, and core gained masked `contains_masked`/`eq_masked` comparisons.
+- `cargo xtask ocr-bench` renders synthetic secret-shaped strings in memory with
+  an embedded local font and prints counts only, never recognized or fixture
+  text.
+- Release benchmark on the Windows host: token_exact 3/24, detector_kind 12/24,
+  p50 253.8 ms, p95 277.6 ms. This is a baseline, not production OCR accuracy,
+  mobile latency, or Gate G1 frame-pacing evidence. See
+  `docs/evidence/stage3-ocr.md`.
+- `docs/adr/ADR-0010-stage3-ocr.md` records the decision and its limitations.
+- Feature P0.3a is `done`; P0.3 Live Lens remains `planned` because camera and
+  overlay work is not built.
+- `cargo xtask verify` is green before the Stage 3 commit; iOS checks remain
+  owned by the GitHub Actions macOS runner.
+
 ## Open issues / risks
 1. Dioxus mobile/webview frame pacing (Gate G1) remains unproven; needs prototype measurement.
-2. OCR backend selection remains unproven; needs benchmark corpus and on-device runs.
+2. OCR baseline is benchmarked on a desktop synthetic corpus only; real-device accuracy, latency, memory, and binary size remain unproven.
 3. iOS compile/IPA requires GitHub Actions macOS runner; not run locally.
 4. Air-gap proof for Android merged manifest and binary symbols is implemented later; current deny bans are foundation only.
 5. Detector patterns and the 3.5 entropy threshold are initial heuristics; no real-world accuracy claim is made.
+6. `cargo audit --deny warnings` ignores unmaintained (not vulnerable) `ttf-parser` because it is a dev-only benchmark dependency; no app crate depends on it.
 
 ## Next step
-- Stop after Stage 2 for approval before OCR benchmarking (Stage 3). Gate G1 remains a later stop.
+- Stop after Stage 3 for approval before Stage 4 UI work. Gate G1 remains a later stop; do not expand UI scope before measured frame-pacing evidence.

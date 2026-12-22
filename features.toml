@@ -29,6 +29,14 @@ acceptance = "Camera frames are sampled, OCR runs off the UI path, and overlays 
 evidence = ["docs/evidence/p0.3-live-lens.md", "docs/evidence/g1-frame-pacing.md"]
 
 [[feature]]
+id = "P0.3a"
+name = "Embedded on-device OCR baseline"
+verb = "MEASURE"
+status = "done"
+acceptance = "Hash-pinned embedded OCR returns masked text off the UI path; synthetic corpus recall and latency are measured, not claimed as production accuracy."
+evidence = ["docs/evidence/stage3-ocr.md"]
+
+[[feature]]
 id = "P0.4"
 name = "Secret Sonar"
 verb = "MEASURE"
