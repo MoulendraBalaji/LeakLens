@@ -114,6 +114,17 @@ impl OcrText {
         }
     }
 
+    /// Combines masked line inputs into one OCR text value.
+    #[must_use]
+    pub fn from_masked_lines(lines: &[SecretInput], backend: OcrBackend) -> Self {
+        let line_count = lines.len();
+        Self {
+            text: SecretInput::join_masked(lines, "\n"),
+            backend,
+            line_count,
+        }
+    }
+
     /// Backend that produced this text.
     #[must_use]
     pub const fn backend(&self) -> OcrBackend {
@@ -154,6 +165,12 @@ impl OcrText {
     #[must_use]
     pub fn best_substring_edit_distance_masked(&self, expected: &SecretInput) -> usize {
         self.text.best_substring_edit_distance_masked(expected)
+    }
+
+    /// Borrows the masked recognized text for scanning.
+    #[must_use]
+    pub const fn as_secret_input(&self) -> &SecretInput {
+        &self.text
     }
 
     /// Transfers recognized text into the core scanning pipeline.

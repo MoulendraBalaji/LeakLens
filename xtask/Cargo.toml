@@ -14,6 +14,7 @@ clap.workspace = true
 leaklens-core = { path = "../crates/leaklens-core" }
 leaklens-ocr = { path = "../crates/leaklens-ocr" }
 ab_glyph = "0.2.33"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 [lints]
 workspace = true

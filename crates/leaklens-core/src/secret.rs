@@ -87,6 +87,29 @@ impl SecretInput {
         }
     }
 
+    /// Returns `true` when any token-shaped run crosses the high-entropy
+    /// threshold, without exposing the raw text.
+    #[must_use]
+    pub fn has_high_entropy_run_masked(&self, min_len: usize) -> bool {
+        self.as_str()
+            .split(|ch: char| {
+                !ch.is_ascii_alphanumeric() && !matches!(ch, '+' | '/' | '=' | '_' | '-')
+            })
+            .any(|run| run.len() >= min_len && crate::entropy::is_high_entropy(run))
+    }
+
+    /// Joins masked inputs with `separator` without exposing their contents.
+    #[must_use]
+    pub fn join_masked(inputs: &[Self], separator: &str) -> Self {
+        Self::new(
+            inputs
+                .iter()
+                .map(Self::as_str)
+                .collect::<Vec<_>>()
+                .join(separator),
+        )
+    }
+
     fn chars(&self) -> Vec<char> {
         self.as_str().chars().collect()
     }

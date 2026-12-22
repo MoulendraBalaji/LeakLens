@@ -16,7 +16,7 @@ commit that changes a listed file. Binary assets list their byte size instead.
 | `.github\workflows\rust.yml` | 72 | GitHub Actions workflow; generated/templated CI config, `pwsh` only. |
 | `.gitignore` | 10 | VCS config; no app logic. |
 | `Cargo.toml` | 42 | Workspace manifest; build metadata only. |
-| `Cargo.lock` | 1066 | Pinned dependency graph for reproducible verification. |
+| `Cargo.lock` | 1124 | Pinned dependency graph for reproducible verification. |
 | `LICENSE` | 21 | Legal text. |
 | `README.md` | 44 | Project documentation. |
 | `deny.toml` | 46 | Dependency-policy config; enforces the air gap. |
@@ -56,6 +56,7 @@ commit that changes a listed file. Binary assets list their byte size instead.
 | `docs\evidence\stage3-ocr.md` | 89 | Stage 3 embedded OCR benchmark evidence. |
 | `assets\fonts\ATTRIBUTION.md` | 12 | Benchmark font source and hash attribution. |
 | `assets\fonts\DejaVuSans.ttf` | n/a (binary; 757076 bytes) | Benchmark-only local font; embedded in `xtask`, not app UI or runtime. |
+| `assets\fonts\DejaVuSansMono.ttf` | n/a (binary; 340240 bytes) | Benchmark-only monospace font; embedded in `xtask`, not app UI or runtime. |
 | `assets\fonts\LICENSE-DejaVu.txt` | 187 | Benchmark font license text. |
 | `assets\models\ATTRIBUTION.md` | 19 | OCR model source, license, and hash attribution. |
 | `assets\models\LICENSE-CC-BY-SA-4.0.txt` | 428 | OCR model license text. |
