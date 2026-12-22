@@ -13,6 +13,8 @@ leaklens-core = { path = "../leaklens-core" }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 rten = { version = "0.28.0", default-features = false, features = ["onnx_format"] }
 rten-imageproc = "0.28.0"
+rusto-core = { version = "0.4.1", default-features = false, features = ["parallel"] }
+rusto-rten = "0.4.1"
 sha2 = "0.10"
 
 [build-dependencies]

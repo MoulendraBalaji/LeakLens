@@ -30,11 +30,19 @@ evidence = ["docs/evidence/p0.3-live-lens.md", "docs/evidence/g1-frame-pacing.md
 
 [[feature]]
 id = "P0.3a"
-name = "Embedded on-device OCR baseline"
+name = "Embedded on-device OCR backends"
 verb = "MEASURE"
 status = "done"
-acceptance = "Hash-pinned embedded OCR returns masked text off the UI path; synthetic corpus recall and latency are measured, not claimed as production accuracy."
-evidence = ["docs/evidence/stage3-ocr.md"]
+acceptance = "Hash-pinned embedded pure-Rust OCR backends (`rust-ocrs` and `paddle-rten`) return masked text and pixel regions off the UI path with zero runtime model I/O."
+evidence = ["docs/evidence/stage3-ocr.md", "docs/evidence/stage3b-decision-matrix.md"]
+
+[[feature]]
+id = "P0.3b"
+name = "OCR accuracy acceptance (synthetic + real photos)"
+verb = "MEASURE"
+status = "in_progress"
+acceptance = "Held-out mono >= 12 px CER <= 5% and synthetic recall >= 95% (met by `paddle-rten`: 1.13% CER, 52/52 single-line recall); real-photo recall >= 85% and multi-line over-redaction precision NOT yet verified."
+evidence = ["docs/evidence/stage3b-decision-matrix.md", "docs/capture-protocol.md"]
 
 [[feature]]
 id = "P0.4"

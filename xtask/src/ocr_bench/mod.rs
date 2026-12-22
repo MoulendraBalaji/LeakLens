@@ -22,7 +22,9 @@ use clap::Args;
 use leaklens_core::finding::FindingKind;
 use leaklens_core::scan::scan;
 use leaklens_core::secret::SecretInput;
-use leaklens_ocr::{EmbeddedOcr, OcrBackend, OcrEngine, OcrOutput, OcrText, PixelRect};
+use leaklens_ocr::{
+    EmbeddedOcr, OcrBackend, OcrEngine, OcrOutput, OcrText, PaddleRtenOcr, PixelRect,
+};
 use std::time::Instant;
 
 const MONO_FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSansMono.ttf");
@@ -362,8 +364,8 @@ fn map_output(output: OcrOutput, prepared: &PreparedImage) -> OcrOutput {
     }
 }
 
-fn run_variant<E: OcrEngine>(
-    engine: &E,
+fn run_variant(
+    engine: &dyn OcrEngine,
     _sample: &CorpusSample,
     rendered: &RenderedSample,
     variant: Preprocess,
@@ -393,7 +395,7 @@ fn run_variant<E: OcrEngine>(
     ))
 }
 
-fn run_line_crop<E: OcrEngine>(engine: &E, rendered: &RenderedSample) -> Result<OcrOutput> {
+fn run_line_crop(engine: &dyn OcrEngine, rendered: &RenderedSample) -> Result<OcrOutput> {
     let base = image::prepare(rendered, Preprocess::Baseline);
     let initial = engine.recognize_regions(base.width, base.height, &base.pixels)?;
     if initial.lines.is_empty() {
@@ -428,7 +430,7 @@ fn run_line_crop<E: OcrEngine>(engine: &E, rendered: &RenderedSample) -> Result<
     })
 }
 
-fn run_tile<E: OcrEngine>(engine: &E, rendered: &RenderedSample) -> Result<OcrOutput> {
+fn run_tile(engine: &dyn OcrEngine, rendered: &RenderedSample) -> Result<OcrOutput> {
     let base = image::prepare(rendered, Preprocess::Baseline);
     let bands = 3_usize;
     let band_h = (base.height as usize / bands).max(16);
@@ -742,11 +744,22 @@ pub fn run(args: &OcrBenchArgs) -> Result<()> {
     if args.iterations == 0 {
         bail!("--iterations must be at least 1");
     }
-    if args.backend != "rust-ocrs" {
-        bail!(
-            "backend {} is not implemented on this host; see docs/evidence/stage3b-decision-matrix.md",
-            args.backend
-        );
+    let requested: Vec<&str> = if args.backend == "all" {
+        vec!["rust-ocrs", "paddle-rten"]
+    } else {
+        args.backend.split(',').map(str::trim).collect()
+    };
+    if requested.is_empty() {
+        bail!("--backend must not be empty");
+    }
+    for name in &requested {
+        match *name {
+            "rust-ocrs" | "paddle-rten" => {}
+            "platform" | "platform-native" => bail!(
+                "backend {name} requires an Android/iOS device (ML Kit / Vision) and cannot run on this host"
+            ),
+            other => bail!("unknown --backend {other}"),
+        }
     }
     let splits: &[Split] = match args.split.as_str() {
         "both" => &[Split::Dev, Split::HeldOut],
@@ -775,28 +788,7 @@ pub fn run(args: &OcrBenchArgs) -> Result<()> {
     let mono = font_for(FontKind::Mono)?;
     let sans = font_for(FontKind::Sans)?;
     let corpus = build_corpus();
-    let build_start = Instant::now();
-    let engine = EmbeddedOcr::new().context("embedded OCR engine failed to initialize")?;
-    let build_ms = build_start.elapsed().as_secs_f64() * 1000.0;
     let warmup = image::render_line("WARM", "UP", "", &mono, 16.0, false, false)?;
-    let _ = engine.recognize_rgb(warmup.width, warmup.height, &warmup.pixels)?;
-
-    println!(
-        "ocr_bench_v2 backend={} samples={} dev={} heldout={} iterations_each={} build_ms={:.1}",
-        engine.backend().label(),
-        corpus.len(),
-        corpus.iter().filter(|s| s.split == Split::Dev).count(),
-        corpus.iter().filter(|s| s.split == Split::HeldOut).count(),
-        args.iterations,
-        build_ms
-    );
-    println!(
-        "models detection_sha256={} detection_bytes={} recognition_sha256={} recognition_bytes={}",
-        EmbeddedOcr::detection_model_hash(),
-        EmbeddedOcr::detection_model_len(),
-        EmbeddedOcr::recognition_model_hash(),
-        EmbeddedOcr::recognition_model_len()
-    );
 
     let mut rendered: Vec<(CorpusSample, RenderedSample)> = Vec::with_capacity(corpus.len());
     for sample in &corpus {
@@ -817,16 +809,82 @@ pub fn run(args: &OcrBenchArgs) -> Result<()> {
         rendered.push((sample.clone(), img));
     }
 
+    for name in requested {
+        run_backend(
+            name,
+            &corpus,
+            &rendered,
+            &warmup,
+            splits,
+            &variants,
+            args.iterations,
+        )?;
+    }
+    println!("output=counts-only; no fixture or recognized text is printed");
+    Ok(())
+}
+
+fn run_backend(
+    name: &str,
+    corpus: &[CorpusSample],
+    rendered: &[(CorpusSample, RenderedSample)],
+    warmup: &RenderedSample,
+    splits: &[Split],
+    variants: &[Preprocess],
+    iterations: usize,
+) -> Result<()> {
+    let build_start = Instant::now();
+    let engine: Box<dyn OcrEngine> = match name {
+        "rust-ocrs" => {
+            Box::new(EmbeddedOcr::new().context("embedded ocrs engine failed to initialize")?)
+        }
+        "paddle-rten" => Box::new(
+            PaddleRtenOcr::new().context("embedded paddle-rten engine failed to initialize")?,
+        ),
+        _ => unreachable!("validated above"),
+    };
+    let build_ms = build_start.elapsed().as_secs_f64() * 1000.0;
+    let _ = engine.recognize_rgb(warmup.width, warmup.height, &warmup.pixels)?;
+
+    println!(
+        "ocr_bench_v2 backend={} samples={} dev={} heldout={} iterations_each={} build_ms={:.1}",
+        engine.backend().label(),
+        corpus.len(),
+        corpus.iter().filter(|s| s.split == Split::Dev).count(),
+        corpus.iter().filter(|s| s.split == Split::HeldOut).count(),
+        iterations,
+        build_ms
+    );
+    match engine.backend() {
+        OcrBackend::RustOcrs => println!(
+            "models backend=rust-ocrs detection_sha256={} detection_bytes={} recognition_sha256={} recognition_bytes={}",
+            EmbeddedOcr::detection_model_hash(),
+            EmbeddedOcr::detection_model_len(),
+            EmbeddedOcr::recognition_model_hash(),
+            EmbeddedOcr::recognition_model_len()
+        ),
+        OcrBackend::RustPaddle => println!(
+            "models backend=paddle-rten detection_sha256={} detection_bytes={} recognition_sha256={} recognition_bytes={} dict_sha256={} dict_bytes={}",
+            PaddleRtenOcr::detection_model_hash(),
+            PaddleRtenOcr::detection_model_len(),
+            PaddleRtenOcr::recognition_model_hash(),
+            PaddleRtenOcr::recognition_model_len(),
+            PaddleRtenOcr::dict_hash(),
+            PaddleRtenOcr::dict_len()
+        ),
+        OcrBackend::PlatformNative => {}
+    }
+
     for &split in splits {
         let subset: Vec<&(CorpusSample, RenderedSample)> = rendered
             .iter()
             .filter(|(sample, _)| sample.split == split)
             .collect();
-        for &variant in &variants {
+        for &variant in variants {
             let mut metrics = Vec::with_capacity(subset.len());
             for (sample, img) in &subset {
                 let (output, latency_ms) =
-                    run_variant(&engine, sample, img, variant, args.iterations)?;
+                    run_variant(engine.as_ref(), sample, img, variant, iterations)?;
                 metrics.push(evaluate_sample(sample, img, &output, latency_ms));
             }
             let refs: Vec<&SampleMetric> = metrics.iter().collect();
@@ -836,6 +894,5 @@ pub fn run(args: &OcrBenchArgs) -> Result<()> {
             }
         }
     }
-    println!("output=counts-only; no fixture or recognized text is printed");
     Ok(())
 }

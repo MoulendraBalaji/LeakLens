@@ -14,27 +14,30 @@ commit that changes a listed file. Binary assets list their byte size instead.
 |---|---:|---|
 | `.cargo\config.toml` | 8 | Cargo alias/config; build tooling only. |
 | `.github\workflows\rust.yml` | 72 | GitHub Actions workflow; generated/templated CI config, `pwsh` only. |
-| `.gitignore` | 10 | VCS config; no app logic. |
+| `.gitignore` | 11 | VCS config; no app logic. |
 | `Cargo.toml` | 42 | Workspace manifest; build metadata only. |
-| `Cargo.lock` | 1124 | Pinned dependency graph for reproducible verification. |
+| `Cargo.lock` | 1569 | Pinned dependency graph for reproducible verification. |
 | `LICENSE` | 21 | Legal text. |
 | `README.md` | 44 | Project documentation. |
 | `deny.toml` | 46 | Dependency-policy config; enforces the air gap. |
 | `rust-toolchain.toml` | 5 | Toolchain pin; build config only. |
 | `DESIGN.md` | 35 | Design decisions; YAML frontmatter validated by `@google/design.md`. |
-| `features.toml` | 141 | Feature ledger and acceptance criteria. |
+| `features.toml` | 149 | Feature ledger and acceptance criteria. |
 | `docs\VISION.md` | 41 | Product documentation. |
-| `docs\PROGRESS.md` | 77 | Progress ledger. |
+| `docs\PROGRESS.md` | 112 | Progress ledger. |
 | `docs\RESEARCH.md` | 51 | Stage 0 research record. |
 | `docs\NOVELTY.md` | 26 | Novelty survey; prevents unsupported marketing claims. |
-| `docs\EXCEPTIONS.md` | 81 | This register; self count filled after write. |
+| `docs\EXCEPTIONS.md` | 89 | This register; self count updated with each listed change. |
 | `docs\UNSAFE.md` | 14 | Unsafe-code register; currently empty. |
 | `docs\UI_SKILLS_COMPLIANCE.md` | 189 | Required UI-skill mapping. |
 | `docs\toolchain-evidence.txt` | 50 | Toolchain and hello-world evidence. |
 | `docs\adr\ADR-0001-stage0-foundation.md` | 49 | ADR record. |
-| `docs\adr\README.md` | 10 | ADR index. |
+| `docs\adr\README.md` | 11 | ADR index. |
 | `docs\adr\ADR-0009-core-detection-model.md` | 38 | Stage 2 architecture decision record. |
 | `docs\adr\ADR-0010-stage3-ocr.md` | 40 | Stage 3 OCR decision record with measured limitations. |
+| `docs\adr\ADR-0011-stage3b-ocr-decision.md` | 54 | Stage 3b OCR comparison and Gate G1 status ADR. |
+| `docs\capture-protocol.md` | 65 | Real-world fake-secret sample capture protocol. |
+| `docs\manual-device-test.md` | 103 | Manual Android device Gate G1 measurement procedure. |
 | `docs\ui-skills\start.txt` | 65 | Saved required command output. |
 | `docs\ui-skills\categories.txt` | 27 | Saved required command output. |
 | `docs\ui-skills\list.txt` | 120 | Saved required command output. |
@@ -54,14 +57,18 @@ commit that changes a listed file. Binary assets list their byte size instead.
 | `docs\evidence\p0.6-entropy.md` | 24 | Stage 2 entropy evidence. |
 | `docs\evidence\p0.9-text-redaction.md` | 39 | Stage 2 text-redaction evidence. |
 | `docs\evidence\stage3-ocr.md` | 89 | Stage 3 embedded OCR benchmark evidence. |
+| `docs\evidence\stage3b-decision-matrix.md` | 162 | Stage 3b dual-backend OCR benchmark and decision matrix. |
 | `assets\fonts\ATTRIBUTION.md` | 12 | Benchmark font source and hash attribution. |
 | `assets\fonts\DejaVuSans.ttf` | n/a (binary; 757076 bytes) | Benchmark-only local font; embedded in `xtask`, not app UI or runtime. |
 | `assets\fonts\DejaVuSansMono.ttf` | n/a (binary; 340240 bytes) | Benchmark-only monospace font; embedded in `xtask`, not app UI or runtime. |
 | `assets\fonts\LICENSE-DejaVu.txt` | 187 | Benchmark font license text. |
-| `assets\models\ATTRIBUTION.md` | 19 | OCR model source, license, and hash attribution. |
+| `assets\models\ATTRIBUTION.md` | 39 | OCR model source, license, and hash attribution. |
 | `assets\models\LICENSE-CC-BY-SA-4.0.txt` | 428 | OCR model license text. |
 | `assets\models\text-detection.onnx` | n/a (binary; 2499479 bytes) | Text-detection model; embedded and SHA-256 pinned at build and runtime. |
 | `assets\models\text-recognition.onnx` | n/a (binary; 9713177 bytes) | Text-recognition model; embedded and SHA-256 pinned at build and runtime. |
+| `assets\models\ppocrv6-tiny\det.onnx` | n/a (binary; 1829618 bytes) | PP-OCRv6 Tiny detection model (Apache-2.0); embedded and SHA-256 pinned. |
+| `assets\models\ppocrv6-tiny\rec.onnx` | n/a (binary; 4489813 bytes) | PP-OCRv6 Tiny recognition model (Apache-2.0); embedded and SHA-256 pinned. |
+| `assets\models\ppocrv6-tiny\dict.txt` | n/a (binary; 27156 bytes) | PP-OCRv6 Tiny character dictionary (Apache-2.0); embedded and SHA-256 pinned. |
 
 ## Planned exceptions (not present in Stage 1)
 

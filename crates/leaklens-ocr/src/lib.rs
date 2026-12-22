@@ -2,29 +2,41 @@
 #![deny(missing_docs)]
 //! On-device OCR with embedded, build-time hash-pinned models.
 //!
-//! The only implemented backend is [`OcrBackend::RustOcrs`]. Models are
-//! embedded with `include_bytes!`; this crate never downloads, opens, or
-//! writes a model file at runtime. OCR output is wrapped in
-//! [`SecretInput`] immediately and is masked by construction.
+//! Two pure-Rust backends are implemented: [`OcrBackend::RustOcrs`] and
+//! [`OcrBackend::RustPaddle`]. Models are embedded with `include_bytes!`; this
+//! crate never downloads, opens, or writes a model file at runtime. OCR output
+//! is wrapped in [`SecretInput`] immediately and is masked by construction.
+
+pub mod platform;
 
 use leaklens_core::secret::SecretInput;
 use ocrs::{ImageSource, OcrEngine as OcrsEngine, OcrEngineParams, OcrInput};
 use rten::Model;
 use rten_imageproc::RotatedRect;
+use rusto_core::config::InitializeConfig;
+use rusto_core::ctc::CtcDecoder;
+use rusto_core::engine::{EngineSession, RustO};
+use rusto_core::pipeline::OcrPipeline;
+use rusto_core::types::{DetectTextResult, OcrRunOptions};
+use rusto_rten::RtenSession;
 use sha2::{Digest, Sha256};
 use std::fmt;
+use std::sync::Mutex;
 
 include!(concat!(env!("OUT_DIR"), "/model_hashes.rs"));
 
 const DETECTION_MODEL: &[u8] = include_bytes!("../../../assets/models/text-detection.onnx");
 const RECOGNITION_MODEL: &[u8] = include_bytes!("../../../assets/models/text-recognition.onnx");
+const PADDLE_DETECTION: &[u8] = include_bytes!("../../../assets/models/ppocrv6-tiny/det.onnx");
+const PADDLE_RECOGNITION: &[u8] = include_bytes!("../../../assets/models/ppocrv6-tiny/rec.onnx");
+const PADDLE_DICT: &[u8] = include_bytes!("../../../assets/models/ppocrv6-tiny/dict.txt");
 
 /// OCR backend identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OcrBackend {
     /// Pure-Rust `ocrs`/`rten` backend with embedded models (selected backend).
     RustOcrs,
-    /// Pure-Rust Paddle/MNN path; benchmark candidate, not implemented.
+    /// Pure-Rust `PaddleOCR` PP-OCRv6 + `rusto-core`/`rusto-rten` backend.
     RustPaddle,
     /// Platform on-device OCR behind this trait; fallback, not implemented.
     PlatformNative,
@@ -36,7 +48,7 @@ impl OcrBackend {
     pub const fn label(self) -> &'static str {
         match self {
             Self::RustOcrs => "rust-ocrs",
-            Self::RustPaddle => "rust-paddle",
+            Self::RustPaddle => "paddle-rten",
             Self::PlatformNative => "platform-native",
         }
     }
@@ -44,7 +56,7 @@ impl OcrBackend {
     /// Returns `true` when this backend has an implementation in this crate.
     #[must_use]
     pub const fn is_implemented(self) -> bool {
-        matches!(self, Self::RustOcrs)
+        matches!(self, Self::RustOcrs | Self::RustPaddle)
     }
 }
 
@@ -546,6 +558,207 @@ fn union_rects(rects: &[PixelRect]) -> PixelRect {
     }
 }
 
+/// Pure-Rust `PaddleOCR` PP-OCRv6 backend using `rusto-core`/`rusto-rten`.
+///
+/// All three assets (detection, recognition and character dictionary) are
+/// embedded with `include_bytes!` and verified against build-time SHA-256
+/// pins. No file I/O or downloader is used at runtime.
+pub struct PaddleRtenOcr {
+    engine: Mutex<RustO>,
+}
+
+impl PaddleRtenOcr {
+    /// Builds the engine after verifying embedded asset hashes and parsing models.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OcrError`] if a hash pin or model load fails.
+    pub fn new() -> Result<Self, OcrError> {
+        verify_paddle_models()?;
+        let det = RtenSession::from_static_slice(PADDLE_DETECTION, 1).map_err(|error| {
+            let _ = error;
+            OcrError::new(
+                OcrErrorKind::ModelLoad,
+                OcrBackend::RustPaddle,
+                "detection model",
+            )
+        })?;
+        let rec = RtenSession::from_static_slice(PADDLE_RECOGNITION, 1).map_err(|error| {
+            let _ = error;
+            OcrError::new(
+                OcrErrorKind::ModelLoad,
+                OcrBackend::RustPaddle,
+                "recognition model",
+            )
+        })?;
+        let dict = std::str::from_utf8(PADDLE_DICT).map_err(|_| {
+            OcrError::new(
+                OcrErrorKind::ModelLoad,
+                OcrBackend::RustPaddle,
+                "character dictionary",
+            )
+        })?;
+        let config = InitializeConfig::ppv6(
+            "embedded-det.onnx",
+            "embedded-rec.onnx",
+            "embedded-dict.txt",
+        );
+        // `InitializeConfig::ppv6` sets a disk path for the dictionary; clear
+        // it so the pipeline reads only the embedded decoder below.
+        let mut config = config;
+        config.rec.rec_keys_path = None;
+        // Upstream `PPV6_MODEL_CONFIG` sets `limit_type = "min"` with 960 px,
+        // which blows up thin single-line crops (e.g. 600x48 -> 12000x960).
+        // Bounding the long side to 960 px prevents runaway DBNet latency and
+        // memory on wide/short text strips while keeping full scenes readable.
+        config.det.limit_type = "max".to_string();
+        config.det.limit_side_len = 960;
+        config.global.validate().map_err(|error| {
+            let _ = error;
+            OcrError::new(
+                OcrErrorKind::ModelLoad,
+                OcrBackend::RustPaddle,
+                "config validation",
+            )
+        })?;
+        let mut pipeline = OcrPipeline::new(
+            Box::new(EngineSession::Custom(Box::new(det))),
+            Box::new(EngineSession::Custom(Box::new(rec))),
+            CtcDecoder::from_string(dict),
+            config.global,
+        )
+        .with_det_config(config.det);
+        pipeline.rec_batch_num = usize::try_from(config.rec.rec_batch_num.max(1)).unwrap_or(1);
+        Ok(Self {
+            engine: Mutex::new(RustO { pipeline }),
+        })
+    }
+
+    /// Size in bytes of the embedded detection model.
+    #[must_use]
+    pub const fn detection_model_len() -> usize {
+        PADDLE_DETECTION_LEN
+    }
+
+    /// Size in bytes of the embedded recognition model.
+    #[must_use]
+    pub const fn recognition_model_len() -> usize {
+        PADDLE_RECOGNITION_LEN
+    }
+
+    /// Size in bytes of the embedded character dictionary.
+    #[must_use]
+    pub const fn dict_len() -> usize {
+        PADDLE_DICT_LEN
+    }
+
+    /// Build-time pinned detection model hash, lowercase hex.
+    #[must_use]
+    pub const fn detection_model_hash() -> &'static str {
+        PADDLE_DETECTION_SHA256
+    }
+
+    /// Build-time pinned recognition model hash, lowercase hex.
+    #[must_use]
+    pub const fn recognition_model_hash() -> &'static str {
+        PADDLE_RECOGNITION_SHA256
+    }
+
+    /// Build-time pinned character dictionary hash, lowercase hex.
+    #[must_use]
+    pub const fn dict_hash() -> &'static str {
+        PADDLE_DICT_SHA256
+    }
+}
+
+impl OcrEngine for PaddleRtenOcr {
+    fn backend(&self) -> OcrBackend {
+        OcrBackend::RustPaddle
+    }
+
+    fn recognize_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<OcrText, OcrError> {
+        Ok(self.recognize_regions(width, height, rgb)?.text)
+    }
+
+    fn recognize_regions(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<OcrOutput, OcrError> {
+        let expected = usize::try_from(width)
+            .and_then(|w| usize::try_from(height).map(|h| w * h * 3))
+            .map_err(|_| {
+                OcrError::new(
+                    OcrErrorKind::InvalidImage,
+                    OcrBackend::RustPaddle,
+                    "dimensions",
+                )
+            })?;
+        if width == 0 || height == 0 || rgb.len() != expected {
+            return Err(OcrError::new(
+                OcrErrorKind::InvalidImage,
+                OcrBackend::RustPaddle,
+                "rgb buffer length",
+            ));
+        }
+        let mut engine = self.engine.lock().map_err(|_| {
+            OcrError::new(
+                OcrErrorKind::Recognition,
+                OcrBackend::RustPaddle,
+                "pipeline lock",
+            )
+        })?;
+        let output = engine
+            .detect_text_rgb(
+                rgb,
+                width,
+                height,
+                width as usize * 3,
+                &OcrRunOptions::default(),
+            )
+            .map_err(|error| {
+                let _ = error;
+                OcrError::new(
+                    OcrErrorKind::Recognition,
+                    OcrBackend::RustPaddle,
+                    "recognition",
+                )
+            })?;
+        drop(engine);
+        let DetectTextResult::Structured(results) = output else {
+            return Err(OcrError::new(
+                OcrErrorKind::Recognition,
+                OcrBackend::RustPaddle,
+                "unexpected output granularity",
+            ));
+        };
+        let mut lines = Vec::with_capacity(results.len());
+        let mut text_parts = Vec::with_capacity(results.len());
+        let mut word_rects = Vec::new();
+        for item in &results {
+            let rect = PixelRect {
+                x: item.frame.left,
+                y: item.frame.top,
+                width: item.frame.width,
+                height: item.frame.height,
+            };
+            word_rects.push(rect);
+            text_parts.push(item.text.clone());
+            lines.push(OcrLineRegion {
+                rect,
+                words: vec![rect],
+                text: SecretInput::new(item.text.clone()),
+            });
+        }
+        Ok(OcrOutput {
+            text: OcrText::new(text_parts.join("\n"), OcrBackend::RustPaddle),
+            word_rects,
+            lines,
+        })
+    }
+}
+
 /// Verifies embedded bytes against the hashes pinned by `build.rs`.
 ///
 /// # Errors
@@ -565,12 +778,38 @@ pub fn verify_embedded_models() -> Result<(), OcrError> {
     Ok(())
 }
 
+/// Verifies embedded `PaddleOCR` assets against the hashes pinned by `build.rs`.
+///
+/// # Errors
+///
+/// Returns [`OcrErrorKind::ModelHashMismatch`] when any embedded asset is not
+/// the reviewed artifact.
+pub fn verify_paddle_models() -> Result<(), OcrError> {
+    let checks = [
+        (PADDLE_DETECTION, PADDLE_DETECTION_SHA256),
+        (PADDLE_RECOGNITION, PADDLE_RECOGNITION_SHA256),
+        (PADDLE_DICT, PADDLE_DICT_SHA256),
+    ];
+    for (bytes, expected) in checks {
+        if format!("{:x}", Sha256::digest(bytes)) != expected {
+            return Err(OcrError::new(
+                OcrErrorKind::ModelHashMismatch,
+                OcrBackend::RustPaddle,
+                "embedded paddle asset hash",
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
     use super::{
-        DETECTION_MODEL, DETECTION_MODEL_LEN, EmbeddedOcr, OcrBackend, OcrEngine,
-        RECOGNITION_MODEL, RECOGNITION_MODEL_LEN, verify_embedded_models,
+        DETECTION_MODEL, DETECTION_MODEL_LEN, EmbeddedOcr, OcrBackend, OcrEngine, PADDLE_DETECTION,
+        PADDLE_DETECTION_LEN, PADDLE_DICT, PADDLE_DICT_LEN, PADDLE_RECOGNITION,
+        PADDLE_RECOGNITION_LEN, PaddleRtenOcr, RECOGNITION_MODEL, RECOGNITION_MODEL_LEN,
+        verify_embedded_models, verify_paddle_models,
     };
     use leaklens_core::secret::SecretInput;
 
@@ -582,9 +821,35 @@ mod tests {
     }
 
     #[test]
-    fn only_rust_ocrs_is_implemented() {
+    fn paddle_models_match_build_pins() {
+        assert_eq!(PADDLE_DETECTION.len(), PADDLE_DETECTION_LEN);
+        assert_eq!(PADDLE_RECOGNITION.len(), PADDLE_RECOGNITION_LEN);
+        assert_eq!(PADDLE_DICT.len(), PADDLE_DICT_LEN);
+        assert!(verify_paddle_models().is_ok());
+    }
+
+    #[test]
+    fn paddle_engine_loads_and_masks_blank_frame() {
+        let engine = PaddleRtenOcr::new().expect("embedded paddle models must load");
+        assert_eq!(engine.backend(), OcrBackend::RustPaddle);
+        assert!(engine.recognize_rgb(0, 10, &[]).is_err());
+        assert!(engine.recognize_rgb(2, 2, &[0; 4]).is_err());
+        let output = engine
+            .recognize_regions(64, 32, &[255; 64 * 32 * 3])
+            .expect("blank frame must OCR with paddle-rten");
+        assert!(format!("{output:?}").contains("[REDACTED]"));
+        assert!(format!("{:?}", output.text).contains("[REDACTED]"));
+        for rect in &output.word_rects {
+            assert!(rect.x.is_finite() && rect.y.is_finite());
+            assert!(rect.width.is_finite() && rect.width >= 0.0);
+            assert!(rect.height.is_finite() && rect.height >= 0.0);
+        }
+    }
+
+    #[test]
+    fn implemented_backends_match_expected() {
         assert!(OcrBackend::RustOcrs.is_implemented());
-        assert!(!OcrBackend::RustPaddle.is_implemented());
+        assert!(OcrBackend::RustPaddle.is_implemented());
         assert!(!OcrBackend::PlatformNative.is_implemented());
     }
 

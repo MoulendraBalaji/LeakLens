@@ -65,13 +65,48 @@
 - `cargo xtask verify` is green before the Stage 3 commit; iOS checks remain
   owned by the GitHub Actions macOS runner.
 
+## Stage 3b — OCR comparison & Gate G1 prep (in progress; Gate G1 CLOSED)
+- Added `PaddleRtenOcr` (`rusto-core` 0.4.1 + `rusto-rten` 0.4.1 directly; no
+  `rusto-rs` downloader) with embedded `ppocrv6-tiny` assets (Apache-2.0,
+  6.35 MB, build-time & runtime SHA-256 pinned).
+- Root-caused `PPV6_MODEL_CONFIG` runaway latency (`det_limit_type = "min"` at
+  960 px blew up single-line strips to >11 MP); switched to `limit_type = "max"`,
+  `limit_side_len = 960`.
+- Benchmarked both `rust-ocrs` and `paddle-rten` on all 104 synthetic samples
+  (`dev=52`, `heldout=52`) across 7 preprocessing variants. On held-out
+  `mono >= 12 px`, `paddle-rten` achieved **1.13% CER** (`baseline`, 119.7 ms
+  host p50) and **0.53% CER** (`tile`, 251.8 ms host p50) vs `rust-ocrs` 10.88%
+  (`baseline`) / 8.31% (`tile`).
+- Added masked, host-testable platform OCR bridge contract and adapter in
+  `crates/leaklens-ocr/src/platform.rs`; proprietary Android ML Kit / iOS
+  Vision remain unlinked until real-photo/device evidence justifies them.
+- Wrote `docs/evidence/stage3b-decision-matrix.md`,
+  `docs/adr/ADR-0011-stage3b-ocr-decision.md`, `docs/capture-protocol.md`, and
+  `docs/manual-device-test.md`.
+- Split `features.toml` `P0.3a` (backends embedded, `done`) and `P0.3b` (OCR
+  accuracy accepted, `in_progress`).
+- No Android device was attached (`adb devices -l` empty), and `gradle`/`dx` are
+  not on `PATH`, so Dioxus Android camera-shell device measurements remain
+  **not measured**.
+
 ## Open issues / risks
-1. Dioxus mobile/webview frame pacing (Gate G1) remains unproven; needs prototype measurement.
-2. OCR baseline is benchmarked on a desktop synthetic corpus only; real-device accuracy, latency, memory, and binary size remain unproven.
-3. iOS compile/IPA requires GitHub Actions macOS runner; not run locally.
-4. Air-gap proof for Android merged manifest and binary symbols is implemented later; current deny bans are foundation only.
-5. Detector patterns and the 3.5 entropy threshold are initial heuristics; no real-world accuracy claim is made.
-6. `cargo audit --deny warnings` ignores unmaintained (not vulnerable) `ttf-parser` because it is a dev-only benchmark dependency; no app crate depends on it.
+1. Gate G1 remains **CLOSED**: real-device preview FPS, animation jank, mobile
+   OCR throughput/latency, memory, and 5-minute thermal stability are unmeasured.
+2. Real-photo OCR recall (>= 85% target) and multi-line over-redaction precision
+   (`flagged_area_pct` on tight single-line renders is 98-100%) are unproven.
+3. `paddle-rten` held-out CER is 5x higher on `dark` (0.0677) than `light`
+   (0.0137); test dark IDE/terminal photos explicitly.
+4. `rust-ocrs` + `paddle-rten` temporarily coexist, introducing duplicate
+   `rten 0.27`/`0.28` warnings in `cargo deny`.
+5. iOS compile/IPA and Vision `objc2` bindings require a macOS runner.
+6. `cargo audit --deny warnings` ignores unmaintained (not vulnerable)
+   `ttf-parser` (`RUSTSEC-2026-0192`), dev-only in `xtask`.
+7. Earlier backup push of `rust-rewrite` hit GitHub secret scanning on a
+   synthetic Slack fixture in historical commit `60a2792` (since refactored in
+   `632edd4` to construct from parts).
 
 ## Next step
-- Stop after Stage 3 for approval before Stage 4 UI work. Gate G1 remains a later stop; do not expand UI scope before measured frame-pacing evidence.
+- **STOP before Stage 4.** Present the Stage 3b decision matrix, Gate G1
+  pass/fail checklist, capture protocol, and manual Android device procedure for
+  user decision (pure-Rust `paddle-rten` vs adding proprietary platform OCR, and
+  supplying real device/photo measurements).
