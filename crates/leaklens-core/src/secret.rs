@@ -44,6 +44,71 @@ impl SecretInput {
     pub fn eq_masked(&self, other: &Self) -> bool {
         self.as_str() == other.as_str()
     }
+
+    /// Levenshtein edit distance over Unicode scalars, without exposing text.
+    pub fn edit_distance_masked(&self, other: &Self) -> usize {
+        edit_distance_chars(&self.chars(), &other.chars())
+    }
+
+    /// Smallest edit distance between `needle` and any substring of `self`
+    /// whose scalar length is close to `needle`'s length.
+    ///
+    /// This lets OCR benchmarks measure character error rate for a token
+    /// embedded in surrounding text while keeping both strings masked.
+    pub fn best_substring_edit_distance_masked(&self, needle: &Self) -> usize {
+        let haystack: Vec<char> = self.chars();
+        let target: Vec<char> = needle.chars();
+        if target.is_empty() {
+            return 0;
+        }
+        let slack = (target.len() / 4).max(2);
+        let min_len = target.len().saturating_sub(slack).max(1);
+        let max_len = target.len() + slack;
+        let mut best = usize::MAX;
+        for start in 0..haystack.len() {
+            for len in min_len..=max_len {
+                let Some(end) = start.checked_add(len) else {
+                    break;
+                };
+                if end > haystack.len() {
+                    break;
+                }
+                let distance = edit_distance_chars(&haystack[start..end], &target);
+                best = best.min(distance);
+                if best == 0 {
+                    return 0;
+                }
+            }
+        }
+        if best == usize::MAX {
+            target.len()
+        } else {
+            best
+        }
+    }
+
+    fn chars(&self) -> Vec<char> {
+        self.as_str().chars().collect()
+    }
+}
+
+fn edit_distance_chars(left: &[char], right: &[char]) -> usize {
+    if left.len() < right.len() {
+        return edit_distance_chars(right, left);
+    }
+    let mut previous: Vec<usize> = (0..=right.len()).collect();
+    let mut current = vec![0usize; right.len() + 1];
+    for (i, &a) in left.iter().enumerate() {
+        current[0] = i + 1;
+        for (j, &b) in right.iter().enumerate() {
+            let substitution = usize::from(a != b);
+            current[j + 1] = (previous[j + 1] + 1)
+                .min(current[j] + 1)
+                .min(previous[j] + substitution);
+        }
+        std::mem::swap(&mut previous, &mut current);
+    }
+    previous[right.len()]
 }
 
 impl Clone for SecretInput {
@@ -122,5 +187,20 @@ mod tests {
         assert!(!input.contains_masked(&missing));
         assert!(input.eq_masked(&SecretInput::new("prefix AKIAIOSFODNN7EXAMPLE suffix")));
         assert!(!input.eq_masked(&token));
+    }
+
+    #[test]
+    fn masked_edit_distance_counts_character_errors() {
+        let expected = SecretInput::new("AKIAIOSFODNN7EXAMPLE");
+        let ocr = SecretInput::new("AKIAIOSFODNN7EXAMPL3");
+        assert_eq!(expected.edit_distance_masked(&ocr), 1);
+        assert_eq!(expected.edit_distance_masked(&expected), 0);
+    }
+
+    #[test]
+    fn masked_substring_edit_distance_ignores_context() {
+        let context = SecretInput::new("export TOKEN = AKIAIOSF0DNN7EXAMPLE # note");
+        let expected = SecretInput::new("AKIAIOSFODNN7EXAMPLE");
+        assert_eq!(context.best_substring_edit_distance_masked(&expected), 1);
     }
 }

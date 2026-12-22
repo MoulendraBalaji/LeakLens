@@ -12,6 +12,7 @@ description = "LeakLens OCR trait and embedded on-device backend"
 leaklens-core = { path = "../leaklens-core" }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 rten = { version = "0.28.0", default-features = false, features = ["onnx_format"] }
+rten-imageproc = "0.28.0"
 sha2 = "0.10"
 
 [build-dependencies]

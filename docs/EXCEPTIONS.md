@@ -16,7 +16,7 @@ commit that changes a listed file. Binary assets list their byte size instead.
 | `.github\workflows\rust.yml` | 72 | GitHub Actions workflow; generated/templated CI config, `pwsh` only. |
 | `.gitignore` | 10 | VCS config; no app logic. |
 | `Cargo.toml` | 42 | Workspace manifest; build metadata only. |
-| `Cargo.lock` | 1065 | Pinned dependency graph for reproducible verification. |
+| `Cargo.lock` | 1066 | Pinned dependency graph for reproducible verification. |
 | `LICENSE` | 21 | Legal text. |
 | `README.md` | 44 | Project documentation. |
 | `deny.toml` | 46 | Dependency-policy config; enforces the air gap. |

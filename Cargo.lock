@@ -408,6 +408,7 @@ dependencies = [
  "leaklens-core",
  "ocrs",
  "rten",
+ "rten-imageproc",
  "sha2",
 ]
 

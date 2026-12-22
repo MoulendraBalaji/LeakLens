@@ -8,8 +8,9 @@
 //! [`SecretInput`] immediately and is masked by construction.
 
 use leaklens_core::secret::SecretInput;
-use ocrs::{ImageSource, OcrEngine as OcrsEngine, OcrEngineParams};
+use ocrs::{ImageSource, OcrEngine as OcrsEngine, OcrEngineParams, OcrInput};
 use rten::Model;
+use rten_imageproc::RotatedRect;
 use sha2::{Digest, Sha256};
 use std::fmt;
 
@@ -143,6 +144,18 @@ impl OcrText {
         self.text.contains_masked(needle)
     }
 
+    /// Levenshtein distance to a masked expected string, in Unicode scalars.
+    #[must_use]
+    pub fn edit_distance_masked(&self, expected: &SecretInput) -> usize {
+        self.text.edit_distance_masked(expected)
+    }
+
+    /// Smallest edit distance to a masked expected token inside context.
+    #[must_use]
+    pub fn best_substring_edit_distance_masked(&self, expected: &SecretInput) -> usize {
+        self.text.best_substring_edit_distance_masked(expected)
+    }
+
     /// Transfers recognized text into the core scanning pipeline.
     #[must_use]
     pub fn into_secret_input(self) -> SecretInput {
@@ -172,6 +185,87 @@ impl Clone for OcrText {
     }
 }
 
+/// Axis-aligned bounding rectangle in pixel coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PixelRect {
+    /// Left coordinate.
+    pub x: f32,
+    /// Top coordinate.
+    pub y: f32,
+    /// Width in pixels.
+    pub width: f32,
+    /// Height in pixels.
+    pub height: f32,
+}
+
+impl PixelRect {
+    /// Fraction of `other` covered by this rectangle (0.0..=1.0).
+    #[must_use]
+    pub fn coverage_of(&self, other: Self) -> f32 {
+        let overlap_x = (self.x + self.width).min(other.x + other.width) - self.x.max(other.x);
+        let overlap_y = (self.y + self.height).min(other.y + other.height) - self.y.max(other.y);
+        if overlap_x <= 0.0 || overlap_y <= 0.0 || other.width <= 0.0 || other.height <= 0.0 {
+            return 0.0;
+        }
+        (overlap_x * overlap_y) / (other.width * other.height)
+    }
+
+    /// Returns a copy expanded by `padding` pixels on all sides.
+    #[must_use]
+    pub const fn expanded(self, padding: f32) -> Self {
+        Self {
+            x: self.x - padding,
+            y: self.y - padding,
+            width: self.width + 2.0 * padding,
+            height: self.height + 2.0 * padding,
+        }
+    }
+}
+
+/// One recognized text line with its pixel region and masked text.
+#[derive(Clone)]
+pub struct OcrLineRegion {
+    /// Axis-aligned line box.
+    pub rect: PixelRect,
+    /// Word boxes inside the line.
+    pub words: Vec<PixelRect>,
+    /// Recognized text, masked by construction.
+    pub text: SecretInput,
+}
+
+impl fmt::Debug for OcrLineRegion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("OcrLineRegion")
+            .field("rect", &self.rect)
+            .field("word_count", &self.words.len())
+            .field("text", &"[REDACTED]")
+            .finish()
+    }
+}
+
+/// OCR output with masked text and pixel regions for redaction diagnostics.
+#[derive(Clone)]
+pub struct OcrOutput {
+    /// Whole-image recognized text.
+    pub text: OcrText,
+    /// Word boxes produced by detection, before line grouping.
+    pub word_rects: Vec<PixelRect>,
+    /// Recognized lines with their boxes.
+    pub lines: Vec<OcrLineRegion>,
+}
+
+impl fmt::Debug for OcrOutput {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("OcrOutput")
+            .field("text", &self.text)
+            .field("word_rect_count", &self.word_rects.len())
+            .field("line_count", &self.lines.len())
+            .finish()
+    }
+}
+
 /// On-device OCR engine contract.
 ///
 /// Implementations run off the UI path and accept already-decoded RGB pixels.
@@ -186,6 +280,27 @@ pub trait OcrEngine: Send + Sync {
     /// Returns an error for invalid image dimensions, invalid buffer length,
     /// model failures, or unimplemented backends.
     fn recognize_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<OcrText, OcrError>;
+
+    /// Recognizes text and pixel regions in an RGB8 pixel buffer.
+    ///
+    /// Backends without region support fall back to [`Self::recognize_rgb`]
+    /// with empty regions.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::recognize_rgb`].
+    fn recognize_regions(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<OcrOutput, OcrError> {
+        Ok(OcrOutput {
+            text: self.recognize_rgb(width, height, rgb)?,
+            word_rects: Vec::new(),
+            lines: Vec::new(),
+        })
+    }
 }
 
 /// Pure-Rust `ocrs` backend using only embedded models.
@@ -258,12 +373,34 @@ impl EmbeddedOcr {
     }
 }
 
-impl OcrEngine for EmbeddedOcr {
-    fn backend(&self) -> OcrBackend {
-        OcrBackend::RustOcrs
+fn axis_aligned(rect: &RotatedRect) -> PixelRect {
+    let corners = rect.corners();
+    let min_x = corners
+        .iter()
+        .map(|point| point.x)
+        .fold(f32::INFINITY, f32::min);
+    let min_y = corners
+        .iter()
+        .map(|point| point.y)
+        .fold(f32::INFINITY, f32::min);
+    let max_x = corners
+        .iter()
+        .map(|point| point.x)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let max_y = corners
+        .iter()
+        .map(|point| point.y)
+        .fold(f32::NEG_INFINITY, f32::max);
+    PixelRect {
+        x: min_x,
+        y: min_y,
+        width: max_x - min_x,
+        height: max_y - min_y,
     }
+}
 
-    fn recognize_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<OcrText, OcrError> {
+impl EmbeddedOcr {
+    fn prepare_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<OcrInput, OcrError> {
         let expected = usize::try_from(width)
             .and_then(|w| usize::try_from(height).map(|h| w * h * 3))
             .map_err(|_| {
@@ -288,14 +425,24 @@ impl OcrEngine for EmbeddedOcr {
                 "image source",
             )
         })?;
-        let input = self.engine.prepare_input(source).map_err(|error| {
+        self.engine.prepare_input(source).map_err(|error| {
             let _ = error;
             OcrError::new(
                 OcrErrorKind::Recognition,
                 OcrBackend::RustOcrs,
                 "preprocess",
             )
-        })?;
+        })
+    }
+}
+
+impl OcrEngine for EmbeddedOcr {
+    fn backend(&self) -> OcrBackend {
+        OcrBackend::RustOcrs
+    }
+
+    fn recognize_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<OcrText, OcrError> {
+        let input = self.prepare_rgb(width, height, rgb)?;
         let text = self.engine.get_text(&input).map_err(|error| {
             let _ = error;
             OcrError::new(
@@ -305,6 +452,80 @@ impl OcrEngine for EmbeddedOcr {
             )
         })?;
         Ok(OcrText::new(text, OcrBackend::RustOcrs))
+    }
+
+    fn recognize_regions(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<OcrOutput, OcrError> {
+        let input = self.prepare_rgb(width, height, rgb)?;
+        let word_rects = self.engine.detect_words(&input).map_err(|error| {
+            let _ = error;
+            OcrError::new(OcrErrorKind::Recognition, OcrBackend::RustOcrs, "detection")
+        })?;
+        let line_rects = self.engine.find_text_lines(&input, &word_rects);
+        let recognized = self
+            .engine
+            .recognize_text(&input, &line_rects)
+            .map_err(|error| {
+                let _ = error;
+                OcrError::new(
+                    OcrErrorKind::Recognition,
+                    OcrBackend::RustOcrs,
+                    "recognition",
+                )
+            })?;
+
+        let word_pixels: Vec<PixelRect> = word_rects.iter().map(axis_aligned).collect();
+        let mut lines = Vec::with_capacity(line_rects.len());
+        let mut text_parts = Vec::with_capacity(line_rects.len());
+        for (words, line_text) in line_rects.iter().zip(recognized) {
+            let Some(line_text) = line_text else { continue };
+            let word_boxes: Vec<PixelRect> = words.iter().map(axis_aligned).collect();
+            let rect = union_rects(&word_boxes);
+            let line = line_text.to_string();
+            text_parts.push(line.clone());
+            lines.push(OcrLineRegion {
+                rect,
+                words: word_boxes,
+                text: SecretInput::new(line),
+            });
+        }
+        Ok(OcrOutput {
+            text: OcrText::new(text_parts.join("\n"), OcrBackend::RustOcrs),
+            word_rects: word_pixels,
+            lines,
+        })
+    }
+}
+
+fn union_rects(rects: &[PixelRect]) -> PixelRect {
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for rect in rects {
+        min_x = min_x.min(rect.x);
+        min_y = min_y.min(rect.y);
+        max_x = max_x.max(rect.x + rect.width);
+        max_y = max_y.max(rect.y + rect.height);
+    }
+    if rects.is_empty() {
+        PixelRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        }
+    } else {
+        PixelRect {
+            x: min_x,
+            y: min_y,
+            width: max_x - min_x,
+            height: max_y - min_y,
+        }
     }
 }
 
@@ -370,5 +591,24 @@ mod tests {
         assert!(debug.contains("[REDACTED]"));
         let needle = SecretInput::new("AKIAIOSFODNN7EXAMPLE");
         assert!(!output.contains_masked(&needle));
+    }
+
+    #[test]
+    fn region_output_is_masked_and_bounded() {
+        let engine = EmbeddedOcr::new().expect("embedded models must load");
+        let output = engine
+            .recognize_regions(32, 32, &[255; 32 * 32 * 3])
+            .expect("blank frame must OCR");
+        let debug = format!("{output:?}");
+        assert!(debug.contains("[REDACTED]"));
+        assert!(format!("{:?}", output.text).contains("[REDACTED]"));
+        for rect in &output.word_rects {
+            assert!(rect.x.is_finite() && rect.y.is_finite());
+            assert!(rect.width.is_finite() && rect.width >= 0.0);
+            assert!(rect.height.is_finite() && rect.height >= 0.0);
+        }
+        for line in &output.lines {
+            assert!(format!("{:?}", line.text).contains("[REDACTED]"));
+        }
     }
 }
