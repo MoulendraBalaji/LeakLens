@@ -172,7 +172,17 @@
   (`256 KiB` text, `20 MiB` image) and ephemeral `BurnSession` with residue
   meter and zeroization on burn.
 
+## Stage 8 — PROVE + Extras (complete)
+- Added `crates/leaklens-core/src/reports.rs`: masked JSON, Markdown, and
+  SARIF 2.1.0 exporters with explicit confirmation gate for unmasked export.
+- Added `crates/leaklens-core/src/custom_rules.rs`: bounded offline custom regex
+  rules returning spans only.
+- Added `crates/leaklens-app/src/prove.rs`: `DeviceCheckReport` G1 evaluator,
+  embedded offline `RUNBOOKS` (5 providers, rule IDs only), and
+  `MaskedHistoryStore` (OFF by default, auto-expiry, one-tap wipe).
+- Added `docs/emulator-smoke-test.md` (functional-only virtual camera smoke
+  test, never counted as Gate G1 evidence).
+
 ## Next step
-- Proceed to Stage 8: PROVE + extras (local Device Check diagnostic,
-  Airplane-Mode Challenge, offline Rotation Runbooks, masked JSON/Markdown/SARIF
-  2.1.0 reports, custom rules, opt-in masked history, emulator smoke script).
+- Proceed to Stage 9: Hardening (STRIDE threat model, root disclosure policy,
+  canary-secret end-to-end leak-regression test, `docs/PERF.md`, `docs/TESTING.md`).

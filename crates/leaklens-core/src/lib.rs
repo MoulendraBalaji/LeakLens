@@ -5,6 +5,8 @@
 //! This crate performs no I/O and has no UI dependencies. Raw input is held in
 //! [`secret::SecretInput`]; findings never retain secret text.
 
+/// Offline user-defined custom rules and bounded tester.
+pub mod custom_rules;
 /// Vendor-pattern and structural detectors.
 pub mod detectors;
 /// Unified git-diff added-lines parser.
@@ -15,6 +17,8 @@ pub mod entropy;
 pub mod finding;
 /// Length-preserving text redaction.
 pub mod redaction;
+/// Masked JSON, Markdown, and SARIF 2.1.0 report exporters.
+pub mod reports;
 /// Extended 40+ provider rule catalog and optional PII pack.
 pub mod rules_extra;
 /// Deterministic scan pipeline and results.

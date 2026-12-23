@@ -8,6 +8,8 @@
 
 /// Motion tokens, `SQUINT` eye states, `Presence`, and `LensRing`.
 pub mod motion;
+/// PROVE diagnostics, Device Check, offline runbooks, and opt-in masked history.
+pub mod prove;
 /// Pure-Rust HTML/SVG renderer for every route and the component gallery.
 pub mod render;
 /// Airlock share-target validation and ephemeral Burn Session.
