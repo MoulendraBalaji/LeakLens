@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-sbom-and-check:
     name: Verify Android targets, SBOM, checksums
@@ -22,10 +26,6 @@ jobs:
         with:
           toolchain: stable
           targets: x86_64-pc-windows-msvc,aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-
-      - uses: ilammy/msvc-dev-cmd@460a772e4cf7358f9f2f23773240813e40e7a894 # v1
-        with:
-          arch: x64
 
       - name: Generate CycloneDX SBOM and checksums
         shell: pwsh

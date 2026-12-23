@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
     shell: pwsh
@@ -29,11 +33,6 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
           targets: x86_64-pc-windows-msvc,aarch64-linux-android
-
-      - name: Prepare MSVC environment
-        uses: ilammy/msvc-dev-cmd@460a772e4cf7358f9f2f23773240813e40e7a894 # v1
-        with:
-          arch: x64
 
       - name: Install Android SDK
         uses: android-actions/setup-android@035682743ab223ec9c6169af09811dff8247e520 # v3
