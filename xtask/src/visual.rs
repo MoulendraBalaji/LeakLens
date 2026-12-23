@@ -221,7 +221,7 @@ fn settle_animations(html: &str, width: u32) -> String {
     // Settle entrance animations and pin layout width to exact mobile viewport
     // (desktop Windows Chrome floors headless window layout width at ~500 px).
     let style = format!(
-        "<style>html,body{{width:{width}px !important;max-width:{width}px !important;overflow-x:hidden !important;}}*,*::before,*::after{{animation-delay:-999ms !important;animation-play-state:paused !important;}}</style></head>"
+        "<style>html,body,.boot-screen{{width:{width}px !important;max-width:{width}px !important;right:auto !important;overflow-x:hidden !important;}}*,*::before,*::after{{animation-delay:-999ms !important;animation-play-state:paused !important;}}</style></head>"
     );
     html.replace("</head>", &style)
 }

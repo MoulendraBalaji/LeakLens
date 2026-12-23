@@ -261,7 +261,7 @@ fn render_live_lens(vm: &ViewModel) -> String {
     format!(
         "<section class=\"read-band\">\
 {top}\
-<div class=\"num\" aria-label=\"Live score {score}\">{score:02}</div>\
+<div class=\"live-score\" aria-label=\"Live score {score}\">{score:02}</div>\
 <div class=\"viewfinder\" aria-label=\"Live Lens camera viewfinder\">\
 <span class=\"corner-bracket cb-tl\" aria-hidden=\"true\"></span>\
 <span class=\"corner-bracket cb-tr\" aria-hidden=\"true\"></span>\
@@ -343,36 +343,52 @@ fn render_seal(_vm: &ViewModel, ring: LensRingState) -> String {
 }
 
 fn hash_barcode_svg(hash: &str) -> String {
+    // Deterministic 40-bar thermal receipt barcode mixed from the hash string.
+    let mut state: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in hash.bytes() {
+        state ^= u64::from(byte);
+        state = state.wrapping_mul(0x0000_0100_0000_01b3);
+    }
     let mut bars = String::new();
-    for (idx, byte) in hash.bytes().take(28).enumerate() {
-        let width = if byte % 3 == 0 { 4 } else { 2 };
-        let x = idx * 8;
-        if byte % 2 == 0 {
+    let mut x = 0_usize;
+    for i in 0..38_usize {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let width = match state % 4 {
+            0 => 4,
+            1 => 3,
+            _ => 2,
+        };
+        if i % 2 == 0 || state & 1 == 0 {
             let _ = write!(
                 bars,
-                "<rect x=\"{x}\" y=\"0\" width=\"{width}\" height=\"40\" fill=\"#111110\"/>"
+                "<rect x=\"{x}\" y=\"0\" width=\"{width}\" height=\"44\" fill=\"#111110\"/>"
             );
         }
+        x += width + 2;
     }
     format!(
-        "<svg viewBox=\"0 0 224 40\" width=\"224\" height=\"40\" role=\"img\" aria-label=\"Receipt hash barcode\">{bars}</svg>"
+        "<svg viewBox=\"0 0 {x} 44\" width=\"100%\" height=\"44\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Receipt hash barcode\">{bars}</svg>"
     )
 }
 
 fn render_receipt(vm: &ViewModel) -> String {
-    let zigzag = "<svg class=\"receipt-zig\" viewBox=\"0 0 240 12\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><polyline points=\"0,0 12,12 24,0 36,12 48,0 60,12 72,0 84,12 96,0 108,12 120,0 132,12 144,0 156,12 168,0 180,12 192,0 204,12 216,0 228,12 240,0\" fill=\"none\" stroke=\"#111110\" stroke-width=\"2\"/></svg>";
+    let zigzag = "<svg class=\"receipt-zig\" viewBox=\"0 0 240 14\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><polygon points=\"0,0 240,0 240,2 228,12 216,2 204,12 192,2 180,12 168,2 156,12 144,2 132,12 120,2 108,12 96,2 84,12 72,2 60,12 48,2 36,12 24,2 12,12 0,2\" fill=\"#F2EEE6\"/><polyline points=\"1,0 1,2 12,12 24,2 36,12 48,2 60,12 72,2 84,12 96,2 108,12 120,2 132,12 144,2 156,12 168,2 180,12 192,2 204,12 216,2 228,12 239,2 239,0\" fill=\"none\" stroke=\"#111110\" stroke-width=\"2\"/></svg>";
     format!(
         "<section class=\"read-band\">\
 {top}\
+<div class=\"receipt-wrap\">\
 <article class=\"receipt\" aria-label=\"Redaction receipt\">\
 <p><strong>REDACTION RECEIPT</strong> ({label})</p>\
 <p>SCORE: {score:02}</p>\
 <p>FINDINGS SEALED: {count}</p>\
 <p>BUILD: {build}</p>\
 <p>{note}</p>\
-<div style=\"margin-top:12px\">{barcode}</div>\
+<div style=\"margin-top:14px\">{barcode}</div>\
 </article>\
 {zigzag}\
+</div>\
 </section>\
 <section class=\"control-band\">\
 <button type=\"button\" class=\"btn-primary\">Share receipt</button>\

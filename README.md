@@ -1,43 +1,62 @@
 <p align="center">
-  <img src="assets/brand/rendered/readme-banner.png" alt="LeakLens — Measure what you expose." width="100%">
+  <img src="assets/brand/rendered/readme-banner.png" alt="LeakLens — Measure what you expose." width="100%" />
 </p>
 
-# LeakLens (Rust Rewrite — Beta)
+<h1 align="center">LeakLens</h1>
+<p align="center"><strong>Measure what you expose.</strong> — Offline-first, pure-Rust secret exposure instrument.</p>
 
-**Measure what you expose.**
+<p align="center">
+  <a href="REPORT.md"><img src="https://img.shields.io/badge/Gate%20G1-DEFERRED%20(unmeasured)-FF4B1F?style=flat-square" alt="Gate G1 Deferred" /></a>
+  <a href="FEATURES.md"><img src="https://img.shields.io/badge/Status-Beta%20Pre--Release-1F3BFF?style=flat-square" alt="Beta Pre-Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-BFF3D2?style=flat-square&labelColor=111110" alt="MIT License" /></a>
+</p>
 
-An offline-first, pure-Rust pocket exposure instrument built around **SQUINT**:
-an eye whose pupil is a horizontal redaction bar. Three pillars own the whole
-screen in one flat color: **MEASURE** (Flare `#FF4B1F`), **SEAL** (Klein
-`#1F3BFF`), and **PROVE** (Lab mint `#BFF3D2`).
+> **Honest Status Notice**
+> - **Gate G1:** `DEFERRED – unmeasured on device` (never marked passed).
+> - **OCR accuracy:** not yet validated on real-world photos (`paddle-rten` synthetic `mono ≥ 12 px` held-out CER is `1.13%`).
+> - **Mobile packages:** **No installable Android APK/AAB or iOS `.ipa` is published in `v0.1.0-beta.1`.** The legacy Flutter `android/` and `ios/` projects were removed on `rust-rewrite`, and native mobile shell wrappers have not been added yet. This branch currently ships the pure-Rust crates, embedded `ppocrv6-tiny` OCR engine, SQUINT UI renderer, SBOM, and verification tooling.
+> - **Redaction Proof:** labelled `best-effort` — cannot prove absence of text the OCR cannot read.
 
-> **Status: Beta Pre-Release**
-> - **Gate G1:** `DEFERRED – unmeasured on device` (never passed)
-> - **OCR accuracy not yet validated on real-world photos.**
-> - **Redaction Proof is `best-effort`:** it cannot prove absence of text the OCR cannot read.
+## Screens (Headless Chromium Preview)
 
-## Screenshots (Headless Chromium — Desktop Harness)
+<p align="center">
+  <img src="docs/evidence/screenshots/measure-390x844-daylight.png" alt="MEASURE Daylight" width="196" />
+  &nbsp;&nbsp;
+  <img src="docs/evidence/screenshots/measure-390x844-night.png" alt="MEASURE Night" width="196" />
+  &nbsp;&nbsp;
+  <img src="docs/evidence/screenshots/seal-daylight.png" alt="SEAL Daylight" width="196" />
+  &nbsp;&nbsp;
+  <img src="docs/evidence/screenshots/prove-daylight.png" alt="PROVE Daylight" width="196" />
+</p>
 
-| MEASURE (Daylight) | MEASURE (Night) | SEAL (Daylight) | PROVE (Daylight) |
-|---|---|---|---|
-| ![MEASURE Daylight](docs/evidence/screenshots/measure-390x844-daylight.png) | ![MEASURE Night](docs/evidence/screenshots/measure-390x844-night.png) | ![SEAL Daylight](docs/evidence/screenshots/seal-daylight.png) | ![PROVE Daylight](docs/evidence/screenshots/prove-daylight.png) |
+<p align="center">
+  <img src="docs/evidence/screenshots/live-lens-daylight.png" alt="Live Lens" width="196" />
+  &nbsp;&nbsp;
+  <img src="docs/evidence/screenshots/triage-daylight.png" alt="Triage Deck" width="196" />
+  &nbsp;&nbsp;
+  <img src="docs/evidence/screenshots/receipt-daylight.png" alt="Redaction Receipt" width="196" />
+  &nbsp;&nbsp;
+  <img src="docs/evidence/screenshots/settings-daylight.png" alt="Service Panel Settings" width="196" />
+</p>
 
-Iris wipe filmstrip (`0, 60, 120, 240, 420, 700 ms`):
+### Motion Filmstrip (`iris-wipe`: 0 → 700 ms)
 
-![Iris wipe filmstrip](docs/evidence/motion/iris-wipe-filmstrip.png)
+<p align="center">
+  <img src="docs/evidence/motion/iris-wipe-filmstrip.png" alt="Iris wipe motion filmstrip" width="100%" />
+</p>
 
-## Architecture
+## Workspace Crates
 
 | Crate | Purpose | Unsafe |
 |---|---|---|
-| `crates/leaklens-core` | 42-rule catalog, Luhn/Verhoeff/CRC32/JWT validators, entropy topography, diff parser, scoring, redaction, JSON/MD/SARIF 2.1.0 reports, custom rules | `#![forbid(unsafe_code)]` |
-| `crates/leaklens-ocr` | `paddle-rten` (`ppocrv6-tiny`, Apache-2.0, 6.35 MB, SHA-pinned), `FrameTransform`, `FindingFuser`, `AdaptiveOcrController`, opaque pixel sealing, residual check, receipts | `#![forbid(unsafe_code)]` |
-| `crates/leaklens-vault` | Keyed OCR-normalized HMAC-SHA-256 fingerprints, min length/entropy checks, ChaCha20-Poly1305 AEAD storage | `#![forbid(unsafe_code)]` |
+| `crates/leaklens-core` | 42-rule catalog, Luhn/Verhoeff/CRC32/JWT validators, diff parser, entropy topography, scoring, redaction, JSON/MD/SARIF 2.1.0 reports, custom rules | `#![forbid(unsafe_code)]` |
+| `crates/leaklens-ocr` | `paddle-rten` (`ppocrv6-tiny`, Apache-2.0, 6.35 MB, SHA-pinned), live frame fusion, adaptive OCR controller, opaque pixel sealing, residual check, receipts | `#![forbid(unsafe_code)]` |
+| `crates/leaklens-vault` | HKDF + OCR-normalized HMAC-SHA-256 fingerprints, min entropy/length gate, ChaCha20-Poly1305 AEAD storage | `#![forbid(unsafe_code)]` |
 | `crates/leaklens-platform` | `KeyStore`, `PermissionInspector`, and desktop/test mocks | `#![forbid(unsafe_code)]` |
 | `crates/leaklens-app` | SQUINT theme (WCAG AA checked), voice catalog, `EyeState`, `Presence`, `LensRingState`, strict-CSP HTML/SVG renderer, Triage Deck, Airlock, Burn, Device Check, Runbooks, Masked History | `#![forbid(unsafe_code)]` |
-| `xtask` | `verify`, `verify-history`, `gates`, `icons`, `screenshots`, `motion-film`, `ocr-bench`, `docs`, `sbom` | — |
+| `xtask` | `verify`, `gates`, `icons`, `screenshots`, `motion-film`, `ocr-bench`, `docs`, `sbom` | — |
 
-## Verify Locally (Windows / PowerShell)
+## Verify Locally (Windows PowerShell)
 
 ```powershell
 cargo xtask verify          # fmt, clippy -D warnings, tests, deny, audit, gates, Android check
@@ -48,24 +67,22 @@ cargo xtask screenshots     # capture 5 viewports x 2 themes via headless Chrome
 cargo xtask motion-film     # capture 4 filmstrips and assert pixel delta > 0
 ```
 
-## Key Docs
+## Documentation
 
-- [REPORT.md](REPORT.md) — Final verification status and Gate G1 closeout checklist
-- [FEATURES.md](FEATURES.md) — Generated from `features.toml`
-- [DETECTORS.md](DETECTORS.md) — Generated from the 42-rule registry
-- [DESIGN.md](DESIGN.md) & [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)
-- [docs/MOTION.md](docs/MOTION.md) & [motion.toml](motion.toml)
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- [docs/SECURITY.md](docs/SECURITY.md) & [SECURITY.md](SECURITY.md)
-- [PRIVACY.md](PRIVACY.md)
-- [docs/RELEASE.md](docs/RELEASE.md)
-- [docs/TESTING.md](docs/TESTING.md) & [docs/PERF.md](docs/PERF.md)
-- [docs/UI_SKILLS_COMPLIANCE.md](docs/UI_SKILLS_COMPLIANCE.md)
-- [docs/adr/](docs/adr/) — Architecture Decision Records (`0001`–`0013`)
+| Doc | Contents |
+|---|---|
+| [REPORT.md](REPORT.md) | Verified vs unverified status & Gate G1 closeout checklist |
+| [FEATURES.md](FEATURES.md) | Generated feature ledger (`beta` vs `done`) |
+| [DETECTORS.md](DETECTORS.md) | Generated 42-rule detector catalog |
+| [DESIGN.md](DESIGN.md) & [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | SQUINT palette, contrast ratios, typography, components |
+| [docs/MOTION.md](docs/MOTION.md) & [motion.toml](motion.toml) | Motion tokens, transitions, haptic map |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Crate graph & air-gap enforcement |
+| [docs/SECURITY.md](docs/SECURITY.md) & [SECURITY.md](SECURITY.md) | STRIDE threat model & disclosure policy |
+| [PRIVACY.md](PRIVACY.md) | What is and is never stored |
+| [docs/RELEASE.md](docs/RELEASE.md) | Verification, signing secrets, sideload limits |
+| [docs/TESTING.md](docs/TESTING.md) & [docs/PERF.md](docs/PERF.md) | Test matrix & host-only timings |
+| [docs/adr/](docs/adr/) | Architecture Decision Records (`0001`–`0013`) |
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Bundled OFL font licenses live in
-`assets/fonts/squint/`. Default OCR weights (`ppocrv6-tiny`) are Apache-2.0
-(see `assets/models/ATTRIBUTION.md`). Legacy `rust-ocrs` (CC BY-SA 4.0) is
-gated behind non-default feature `legacy-ocrs` and is OFF in release builds.
+MIT — see [LICENSE](LICENSE). Bundled OFL fonts live in `assets/fonts/squint/`. Default OCR weights (`ppocrv6-tiny`) are Apache-2.0 (`assets/models/ATTRIBUTION.md`). Legacy `rust-ocrs` (CC BY-SA 4.0) is gated behind non-default feature `legacy-ocrs` and is OFF in release builds.

@@ -728,28 +728,44 @@ p {
   to { transform: scaleX(1); }
 }
 
-.receipt {
-  background: var(--bone);
-  color: var(--ink);
-  border: 2px solid var(--ink);
-  padding: 20px;
-  font-family: var(--font-mono);
-  font-size: 12px;
+.live-score {
+  font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.receipt-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
   transform: translateY(24px);
   opacity: 0;
   animation: receipt-print var(--dur-hero) var(--ease-out) forwards;
 }
 
-@keyframes receipt-print {
-  from { transform: translateY(48px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+.receipt {
+  background: var(--bone);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-bottom: 0;
+  padding: 20px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .receipt-zig {
   display: block;
   width: 100%;
-  height: 12px;
+  height: 14px;
+  margin-top: -1px;
+}
+
+@keyframes receipt-print {
+  from { transform: translateY(48px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
 
 /* Live Lens viewfinder brackets + stickers */
@@ -870,6 +886,8 @@ p {
 .boot-screen {
   position: fixed;
   inset: 0;
+  padding: 24px;
+  text-align: center;
   background: var(--night);
   color: var(--bone);
   display: flex;

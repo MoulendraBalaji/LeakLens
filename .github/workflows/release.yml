@@ -8,8 +8,8 @@ permissions:
   contents: read
 
 jobs:
-  build-android-and-sbom:
-    name: Build Android targets, SBOM, checksums
+  build-sbom-and-check:
+    name: Verify Android targets, SBOM, checksums
     runs-on: windows-2022
     permissions:
       contents: read
@@ -20,19 +20,16 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc,aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - uses: ilammy/msvc-dev-cmd@460a772e4cf7358f9f2f23773240813e40e7a894 # v1
         with:
           arch: x64
 
-      - uses: android-actions/setup-android@035682743ab223ec9c6169af09811dff8247e520 # v3
-
       - name: Generate CycloneDX SBOM and checksums
         shell: pwsh
-        run: |
-          cargo xtask sbom
-          Write-Host "NOTE: Signing secrets absent -> release artifacts are clearly labelled Beta / unsigned-or-debug."
+        run: cargo xtask sbom
 
       - name: Attest SBOM provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -45,36 +42,12 @@ jobs:
           path: dist/*
 
   ios-check:
-    name: iOS build check (unsigned sideload-only unless Apple secrets set)
+    name: iOS compile check (macOS only)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
+          toolchain: stable
           targets: aarch64-apple-ios
       - run: cargo xtask ios-check
-
-  publish-prerelease:
-    name: Publish Beta GitHub pre-release
-    needs: [build-android-and-sbom, ios-check]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-notes
-          path: docs/RELEASE.md
-      - uses: softprops/action-gh-release@20c2566187adce5203f00f6cb75b30519b75368d # v3.1.0
-        with:
-          prerelease: true
-          name: "LeakLens Beta (${{ github.ref_name }})"
-          body: |
-            **BETA PRE-RELEASE — Gate G1: DEFERRED – unmeasured on device**
-
-            - OCR accuracy not yet validated on real-world photos.
-            - Default release graph embeds `paddle-rten` (`ppocrv6-tiny`, Apache-2.0, 6.35 MB) only; `legacy-ocrs` (CC BY-SA 4.0) is OFF.
-            - Redaction Proof is **best-effort** and cannot prove absence of text the OCR cannot read.
-            - Android APKs/AAB require `ANDROID_KEYSTORE_B64` secrets for release signing; otherwise builds are debug-signed only.
-            - iOS `.ipa` requires Apple Developer signing secrets; otherwise sideload-only (AltStore / Sideloadly; free Apple IDs expire in 7 days).

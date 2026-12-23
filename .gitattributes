@@ -1,0 +1,5 @@
+assets/models/** binary
+assets/fonts/** binary
+*.png binary
+*.onnx binary
+*.ttf binary
