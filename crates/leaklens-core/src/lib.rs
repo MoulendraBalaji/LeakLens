@@ -7,18 +7,26 @@
 
 /// Vendor-pattern and structural detectors.
 pub mod detectors;
+/// Unified git-diff added-lines parser.
+pub mod diff;
 /// Shannon entropy helpers used by the entropy signal.
 pub mod entropy;
 /// Masked finding types, spans, signals, and previews.
 pub mod finding;
 /// Length-preserving text redaction.
 pub mod redaction;
+/// Extended 40+ provider rule catalog and optional PII pack.
+pub mod rules_extra;
 /// Deterministic scan pipeline and results.
 pub mod scan;
 /// Transparent exposure score and breakdown.
 pub mod score;
 /// Masked, zeroizing input container.
 pub mod secret;
+/// Entropy topography heat-map data generator.
+pub mod topography;
+/// Structural validators, checksums, placeholder suppression, and OCR normalization.
+pub mod validators;
 
 /// Stable marker indicating the Stage 2 engine is present.
 pub const fn crate_ready() -> bool {

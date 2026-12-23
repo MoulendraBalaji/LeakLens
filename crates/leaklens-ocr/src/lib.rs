@@ -7,6 +7,7 @@
 //! crate never downloads, opens, or writes a model file at runtime. OCR output
 //! is wrapped in [`SecretInput`] immediately and is masked by construction.
 
+pub mod live;
 pub mod platform;
 
 use leaklens_core::secret::SecretInput;

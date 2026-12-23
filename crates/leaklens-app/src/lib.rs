@@ -12,6 +12,8 @@ pub mod motion;
 pub mod render;
 /// SQUINT color system, themes, pillars, and WCAG AA contrast checks.
 pub mod theme;
+/// Triage Deck state machine with accessible button actions and Undo.
+pub mod triage;
 /// Dry, quick, no-hype voice copy catalog.
 pub mod voice;
 

@@ -186,4 +186,19 @@ mod tests {
         assert_eq!(breakdown.points_for(Severity::High), 70);
         assert_eq!(breakdown.points_for(Severity::Low), 0);
     }
+
+    #[test]
+    fn score_is_monotonic_with_added_or_stronger_findings() {
+        let base = vec![finding(Severity::Low)];
+        let more = vec![finding(Severity::Low), finding(Severity::Low)];
+        let stronger = vec![finding(Severity::High)];
+        assert!(
+            ExposureScore::from_findings(&more).value()
+                >= ExposureScore::from_findings(&base).value()
+        );
+        assert!(
+            ExposureScore::from_findings(&stronger).value()
+                >= ExposureScore::from_findings(&base).value()
+        );
+    }
 }

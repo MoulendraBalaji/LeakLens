@@ -137,7 +137,21 @@
   recorded `ADR-0013`.
 - **Gate G1 status:** `DEFERRED – unmeasured on device`.
 
+## Stage 5 — MEASURE Experience (complete)
+- Expanded `leaklens-core`: `validators.rs` (Luhn, Verhoeff, GitHub CRC32, JWT
+  structure, placeholder suppression, OCR-confusable normalization),
+  `rules_extra.rs` (42-rule catalog: 36 credential/provider + 6 opt-in PII
+  rules OFF by default), `diff.rs` (bounded added-lines unified diff parser),
+  `topography.rs` (Entropy Topography grid), and score monotonicity test.
+- Added `crates/leaklens-ocr/src/live.rs`: pure-Rust `FrameTransform`
+  (rotation/mirror/aspect), `FindingFuser` (N-frame persistence suppressing
+  flicker), `AdaptiveOcrController` (backs off on slow latency/thermal state),
+  `sonar_ticks_per_sec` (respects mute/reduced-sensory), and recall-first
+  region proposer with over-redaction bias.
+- Added `crates/leaklens-app/src/triage.rs`: deterministic `TriageDeckState`
+  with swipe/button decisions, evidence inspect toggle, and single-step Undo.
+
 ## Next step
-- Proceed to Stage 5: MEASURE experience (40+ detectors, validators, optional
-  PII pack, diff-only parser, Entropy Topography, multi-frame fusion, adaptive
-  OCR worker, Live Lens, Triage Deck).
+- Proceed to Stage 6: Fingerprint Vault (`leaklens-vault`) with keyed
+  HMAC-SHA-256 fingerprints, OCR-confusable tolerance, minimum-entropy check,
+  ChaCha20-Poly1305 encrypted store, and keystore trait contract.
