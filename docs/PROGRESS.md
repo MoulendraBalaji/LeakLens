@@ -183,6 +183,18 @@
 - Added `docs/emulator-smoke-test.md` (functional-only virtual camera smoke
   test, never counted as Gate G1 evidence).
 
+## Stage 9 — Hardening (complete)
+- Added end-to-end canary leak-regression test
+  `crates/leaklens-core/tests/canary.rs` (asserts canary never appears in
+  `Debug`/`Display`, previews, redaction, JSON, Markdown, or SARIF 2.1.0).
+- Added root `SECURITY.md` (disclosure policy) and `docs/SECURITY.md` (STRIDE
+  threat model covering all 5 crates).
+- Added `docs/PERF.md` (measured desktop OCR & motion-film results; explicit
+  unmeasured device budgets) and `docs/TESTING.md` (automated + manual physical
+  device test plan).
+- Verified workspace remains `#![forbid(unsafe_code)]` across all 5 crates.
+
 ## Next step
-- Proceed to Stage 9: Hardening (STRIDE threat model, root disclosure policy,
-  canary-secret end-to-end leak-regression test, `docs/PERF.md`, `docs/TESTING.md`).
+- Proceed to Stage 10: Release engineering (SHA-pinned CI & release workflows,
+  Dependabot, local CycloneDX-compatible SBOM + SHA-256 checksums, GitHub
+  PRE-RELEASE labelled Beta).
