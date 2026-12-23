@@ -22,9 +22,9 @@ use clap::Args;
 use leaklens_core::finding::FindingKind;
 use leaklens_core::scan::scan;
 use leaklens_core::secret::SecretInput;
-use leaklens_ocr::{
-    EmbeddedOcr, OcrBackend, OcrEngine, OcrOutput, OcrText, PaddleRtenOcr, PixelRect,
-};
+#[cfg(feature = "legacy-ocrs")]
+use leaklens_ocr::EmbeddedOcr;
+use leaklens_ocr::{OcrBackend, OcrEngine, OcrOutput, OcrText, PaddleRtenOcr, PixelRect};
 use std::time::Instant;
 
 const MONO_FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSansMono.ttf");
@@ -745,7 +745,14 @@ pub fn run(args: &OcrBenchArgs) -> Result<()> {
         bail!("--iterations must be at least 1");
     }
     let requested: Vec<&str> = if args.backend == "all" {
-        vec!["rust-ocrs", "paddle-rten"]
+        #[cfg(feature = "legacy-ocrs")]
+        {
+            vec!["rust-ocrs", "paddle-rten"]
+        }
+        #[cfg(not(feature = "legacy-ocrs"))]
+        {
+            vec!["paddle-rten"]
+        }
     } else {
         args.backend.split(',').map(str::trim).collect()
     };
@@ -835,8 +842,13 @@ fn run_backend(
 ) -> Result<()> {
     let build_start = Instant::now();
     let engine: Box<dyn OcrEngine> = match name {
+        #[cfg(feature = "legacy-ocrs")]
         "rust-ocrs" => {
             Box::new(EmbeddedOcr::new().context("embedded ocrs engine failed to initialize")?)
+        }
+        #[cfg(not(feature = "legacy-ocrs"))]
+        "rust-ocrs" => {
+            bail!("backend rust-ocrs requires --features legacy-ocrs")
         }
         "paddle-rten" => Box::new(
             PaddleRtenOcr::new().context("embedded paddle-rten engine failed to initialize")?,
@@ -856,6 +868,7 @@ fn run_backend(
         build_ms
     );
     match engine.backend() {
+        #[cfg(feature = "legacy-ocrs")]
         OcrBackend::RustOcrs => println!(
             "models backend=rust-ocrs detection_sha256={} detection_bytes={} recognition_sha256={} recognition_bytes={}",
             EmbeddedOcr::detection_model_hash(),
@@ -863,6 +876,8 @@ fn run_backend(
             EmbeddedOcr::recognition_model_hash(),
             EmbeddedOcr::recognition_model_len()
         ),
+        #[cfg(not(feature = "legacy-ocrs"))]
+        OcrBackend::RustOcrs => {}
         OcrBackend::RustPaddle => println!(
             "models backend=paddle-rten detection_sha256={} detection_bytes={} recognition_sha256={} recognition_bytes={} dict_sha256={} dict_bytes={}",
             PaddleRtenOcr::detection_model_hash(),

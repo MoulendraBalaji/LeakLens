@@ -8,11 +8,16 @@ authors.workspace = true
 repository.workspace = true
 description = "LeakLens OCR trait and embedded on-device backend"
 
+[features]
+default = []
+# Non-default legacy backend (CC BY-SA 4.0 weights). Must stay OFF in release builds.
+legacy-ocrs = ["dep:ocrs", "dep:rten", "dep:rten-imageproc"]
+
 [dependencies]
 leaklens-core = { path = "../leaklens-core" }
-ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
-rten = { version = "0.28.0", default-features = false, features = ["onnx_format"] }
-rten-imageproc = "0.28.0"
+ocrs = { version = "0.14.0", default-features = false, features = ["onnx"], optional = true }
+rten = { version = "0.28.0", default-features = false, features = ["onnx_format"], optional = true }
+rten-imageproc = { version = "0.28.0", optional = true }
 rusto-core = { version = "0.4.1", default-features = false, features = ["parallel"] }
 rusto-rten = "0.4.1"
 sha2 = "0.10"

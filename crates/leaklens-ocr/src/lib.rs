@@ -10,8 +10,11 @@
 pub mod platform;
 
 use leaklens_core::secret::SecretInput;
+#[cfg(feature = "legacy-ocrs")]
 use ocrs::{ImageSource, OcrEngine as OcrsEngine, OcrEngineParams, OcrInput};
+#[cfg(feature = "legacy-ocrs")]
 use rten::Model;
+#[cfg(feature = "legacy-ocrs")]
 use rten_imageproc::RotatedRect;
 use rusto_core::config::InitializeConfig;
 use rusto_core::ctc::CtcDecoder;
@@ -25,7 +28,9 @@ use std::sync::Mutex;
 
 include!(concat!(env!("OUT_DIR"), "/model_hashes.rs"));
 
+#[cfg(feature = "legacy-ocrs")]
 const DETECTION_MODEL: &[u8] = include_bytes!("../../../assets/models/text-detection.onnx");
+#[cfg(feature = "legacy-ocrs")]
 const RECOGNITION_MODEL: &[u8] = include_bytes!("../../../assets/models/text-recognition.onnx");
 const PADDLE_DETECTION: &[u8] = include_bytes!("../../../assets/models/ppocrv6-tiny/det.onnx");
 const PADDLE_RECOGNITION: &[u8] = include_bytes!("../../../assets/models/ppocrv6-tiny/rec.onnx");
@@ -53,10 +58,14 @@ impl OcrBackend {
         }
     }
 
-    /// Returns `true` when this backend has an implementation in this crate.
+    /// Returns `true` when this backend has an implementation in this build.
     #[must_use]
     pub const fn is_implemented(self) -> bool {
-        matches!(self, Self::RustOcrs | Self::RustPaddle)
+        match self {
+            Self::RustPaddle => true,
+            Self::RustOcrs => cfg!(feature = "legacy-ocrs"),
+            Self::PlatformNative => false,
+        }
     }
 }
 
@@ -332,11 +341,13 @@ pub trait OcrEngine: Send + Sync {
     }
 }
 
-/// Pure-Rust `ocrs` backend using only embedded models.
+/// Pure-Rust `ocrs` backend using only embedded models (non-default feature `legacy-ocrs`).
+#[cfg(feature = "legacy-ocrs")]
 pub struct EmbeddedOcr {
     engine: OcrsEngine,
 }
 
+#[cfg(feature = "legacy-ocrs")]
 impl EmbeddedOcr {
     /// Builds the engine after verifying embedded model hashes and parsing models.
     ///
@@ -402,6 +413,7 @@ impl EmbeddedOcr {
     }
 }
 
+#[cfg(feature = "legacy-ocrs")]
 fn axis_aligned(rect: &RotatedRect) -> PixelRect {
     let corners = rect.corners();
     let min_x = corners
@@ -428,6 +440,7 @@ fn axis_aligned(rect: &RotatedRect) -> PixelRect {
     }
 }
 
+#[cfg(feature = "legacy-ocrs")]
 impl EmbeddedOcr {
     fn prepare_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<OcrInput, OcrError> {
         let expected = usize::try_from(width)
@@ -465,6 +478,7 @@ impl EmbeddedOcr {
     }
 }
 
+#[cfg(feature = "legacy-ocrs")]
 impl OcrEngine for EmbeddedOcr {
     fn backend(&self) -> OcrBackend {
         OcrBackend::RustOcrs
@@ -530,6 +544,7 @@ impl OcrEngine for EmbeddedOcr {
     }
 }
 
+#[cfg(feature = "legacy-ocrs")]
 fn union_rects(rects: &[PixelRect]) -> PixelRect {
     let mut min_x = f32::INFINITY;
     let mut min_y = f32::INFINITY;
@@ -759,12 +774,13 @@ impl OcrEngine for PaddleRtenOcr {
     }
 }
 
-/// Verifies embedded bytes against the hashes pinned by `build.rs`.
+/// Verifies embedded legacy `ocrs` bytes against the hashes pinned by `build.rs`.
 ///
 /// # Errors
 ///
 /// Returns [`OcrErrorKind::ModelHashMismatch`] when either embedded model is
 /// not the reviewed asset.
+#[cfg(feature = "legacy-ocrs")]
 pub fn verify_embedded_models() -> Result<(), OcrError> {
     let detection = format!("{:x}", Sha256::digest(DETECTION_MODEL));
     let recognition = format!("{:x}", Sha256::digest(RECOGNITION_MODEL));
@@ -805,14 +821,20 @@ pub fn verify_paddle_models() -> Result<(), OcrError> {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
+    #[cfg(feature = "legacy-ocrs")]
     use super::{
-        DETECTION_MODEL, DETECTION_MODEL_LEN, EmbeddedOcr, OcrBackend, OcrEngine, PADDLE_DETECTION,
-        PADDLE_DETECTION_LEN, PADDLE_DICT, PADDLE_DICT_LEN, PADDLE_RECOGNITION,
-        PADDLE_RECOGNITION_LEN, PaddleRtenOcr, RECOGNITION_MODEL, RECOGNITION_MODEL_LEN,
-        verify_embedded_models, verify_paddle_models,
+        DETECTION_MODEL, DETECTION_MODEL_LEN, EmbeddedOcr, RECOGNITION_MODEL,
+        RECOGNITION_MODEL_LEN, verify_embedded_models,
     };
+    use super::{
+        OcrBackend, OcrEngine, PADDLE_DETECTION, PADDLE_DETECTION_LEN, PADDLE_DICT,
+        PADDLE_DICT_LEN, PADDLE_RECOGNITION, PADDLE_RECOGNITION_LEN, PaddleRtenOcr,
+        verify_paddle_models,
+    };
+    #[cfg(feature = "legacy-ocrs")]
     use leaklens_core::secret::SecretInput;
 
+    #[cfg(feature = "legacy-ocrs")]
     #[test]
     fn embedded_models_match_build_pins() {
         assert_eq!(DETECTION_MODEL.len(), DETECTION_MODEL_LEN);
@@ -848,11 +870,15 @@ mod tests {
 
     #[test]
     fn implemented_backends_match_expected() {
-        assert!(OcrBackend::RustOcrs.is_implemented());
+        assert_eq!(
+            OcrBackend::RustOcrs.is_implemented(),
+            cfg!(feature = "legacy-ocrs")
+        );
         assert!(OcrBackend::RustPaddle.is_implemented());
         assert!(!OcrBackend::PlatformNative.is_implemented());
     }
 
+    #[cfg(feature = "legacy-ocrs")]
     #[test]
     fn invalid_images_are_rejected_without_engine_construction() {
         let engine = EmbeddedOcr::new().expect("embedded models must load");
@@ -861,6 +887,7 @@ mod tests {
         assert!(engine.recognize_rgb(2, 2, &[0; 4]).is_err());
     }
 
+    #[cfg(feature = "legacy-ocrs")]
     #[test]
     fn ocr_text_is_masked() {
         // Construct through the OCR path with an empty white frame, then check
@@ -875,6 +902,7 @@ mod tests {
         assert!(!output.contains_masked(&needle));
     }
 
+    #[cfg(feature = "legacy-ocrs")]
     #[test]
     fn region_output_is_masked_and_bounded() {
         let engine = EmbeddedOcr::new().expect("embedded models must load");

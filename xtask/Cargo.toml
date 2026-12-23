@@ -8,6 +8,10 @@ authors.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+default = []
+legacy-ocrs = ["leaklens-ocr/legacy-ocrs"]
+
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true

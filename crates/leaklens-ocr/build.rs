@@ -1,20 +1,23 @@
 //! Pins embedded OCR models by SHA-256 at build time.
 //!
-//! The model files are development-time assets committed under `assets/models`.
-//! This script fails the build if any file differs from its reviewed hash,
-//! then emits the reviewed hashes into the crate for a runtime check against
-//! the bytes embedded with `include_bytes!`.
+//! `ppocrv6-tiny` (Apache-2.0) is always pinned and embedded. The legacy
+//! `ocrs` models (CC BY-SA 4.0) are pinned only when feature `legacy-ocrs` is
+//! enabled, so default and release builds never read or embed them.
 
 // A build script must fail loudly: these are deliberate build-time failures.
 #![allow(clippy::expect_used, clippy::manual_assert, clippy::panic)]
 
 use sha2::{Digest, Sha256};
 use std::env;
+#[cfg(feature = "legacy-ocrs")]
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "legacy-ocrs")]
 const DETECTION_EXPECTED_SHA256: &str =
     "a917b23dbd9524b465df7e922641b3ff2981623df4ded5a0234004ef2fee7cfe";
+#[cfg(feature = "legacy-ocrs")]
 const RECOGNITION_EXPECTED_SHA256: &str =
     "86c145c2edb96c8caed5b1ebb8f44d706408922211451c309c625157dd6061c5";
 const PADDLE_DETECTION_EXPECTED_SHA256: &str =
@@ -32,11 +35,6 @@ fn main() {
         .join("assets")
         .join("models");
 
-    let detection = read_pinned(&root.join("text-detection.onnx"), DETECTION_EXPECTED_SHA256);
-    let recognition = read_pinned(
-        &root.join("text-recognition.onnx"),
-        RECOGNITION_EXPECTED_SHA256,
-    );
     let paddle_detection = read_pinned(
         &root.join("ppocrv6-tiny").join("det.onnx"),
         PADDLE_DETECTION_EXPECTED_SHA256,
@@ -50,14 +48,8 @@ fn main() {
         PADDLE_DICT_EXPECTED_SHA256,
     );
 
-    let generated = format!(
-        "const DETECTION_MODEL_SHA256: &str = \"{DETECTION_EXPECTED_SHA256}\";\n\
-         const RECOGNITION_MODEL_SHA256: &str = \"{RECOGNITION_EXPECTED_SHA256}\";\n\
-         #[allow(clippy::unreadable_literal)]\n\
-         const DETECTION_MODEL_LEN: usize = {}usize;\n\
-         #[allow(clippy::unreadable_literal)]\n\
-         const RECOGNITION_MODEL_LEN: usize = {}usize;\n\
-         const PADDLE_DETECTION_SHA256: &str = \"{PADDLE_DETECTION_EXPECTED_SHA256}\";\n\
+    let mut generated = format!(
+        "const PADDLE_DETECTION_SHA256: &str = \"{PADDLE_DETECTION_EXPECTED_SHA256}\";\n\
          const PADDLE_RECOGNITION_SHA256: &str = \"{PADDLE_RECOGNITION_EXPECTED_SHA256}\";\n\
          const PADDLE_DICT_SHA256: &str = \"{PADDLE_DICT_EXPECTED_SHA256}\";\n\
          #[allow(clippy::unreadable_literal)]\n\
@@ -66,12 +58,33 @@ fn main() {
          const PADDLE_RECOGNITION_LEN: usize = {}usize;\n\
          #[allow(clippy::unreadable_literal)]\n\
          const PADDLE_DICT_LEN: usize = {}usize;\n",
-        detection.len(),
-        recognition.len(),
         paddle_detection.len(),
         paddle_recognition.len(),
         paddle_dict.len()
     );
+
+    #[cfg(feature = "legacy-ocrs")]
+    {
+        let detection = read_pinned(&root.join("text-detection.onnx"), DETECTION_EXPECTED_SHA256);
+        let recognition = read_pinned(
+            &root.join("text-recognition.onnx"),
+            RECOGNITION_EXPECTED_SHA256,
+        );
+        writeln!(
+            generated,
+            "const DETECTION_MODEL_SHA256: &str = \"{DETECTION_EXPECTED_SHA256}\";\n\
+             const RECOGNITION_MODEL_SHA256: &str = \"{RECOGNITION_EXPECTED_SHA256}\";\n\
+             #[allow(clippy::unreadable_literal)]\n\
+             const DETECTION_MODEL_LEN: usize = {}usize;\n\
+             #[allow(clippy::unreadable_literal)]\n\
+             const RECOGNITION_MODEL_LEN: usize = {}usize;",
+            detection.len(),
+            recognition.len()
+        )
+        .expect("writing to String cannot fail");
+    }
+
+    let _ = &mut generated;
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR must be set by Cargo"));
     fs::write(out.join("model_hashes.rs"), generated).expect("cannot write generated model pins");
 }

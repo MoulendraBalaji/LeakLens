@@ -6,6 +6,7 @@
 | [0009](ADR-0009-core-detection-model.md) | Core detection, masking, scoring, and redaction model | Accepted |
 | [0010](ADR-0010-stage3-ocr.md) | Stage 3 embedded on-device OCR backend | Accepted with measured limitations |
 | [0011](ADR-0011-stage3b-ocr-decision.md) | Stage 3b OCR backend comparison (`paddle-rten` vs `rust-ocrs`) and Gate G1 status | Accepted (Gate G1 CLOSED) |
+| [0012](ADR-0012-paddle-primary-deferred-g1.md) | Adopt `paddle-rten`, feature-gate `rust-ocrs`, defer Gate G1 with mitigations | Accepted (Gate G1 DEFERRED) |
 
 Stage 2+ ADRs are added as separate numbered files. A superseded ADR remains in
 history with its new status.
