@@ -2041,6 +2041,7 @@ dependencies = [
  "leaklens-ocr",
  "resvg",
  "serde",
+ "sha2",
  "toml",
 ]
 

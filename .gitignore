@@ -9,3 +9,4 @@
 *.log
 *.pdb
 /local-corpus
+/dist

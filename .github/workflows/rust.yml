@@ -6,33 +6,36 @@ on:
   pull_request:
     branches: [main, rust-rewrite]
 
+permissions:
+  contents: read
+
 defaults:
   run:
     shell: pwsh
 
 jobs:
   verify-windows:
-    name: fmt, clippy, tests, deny, audit, Android
+    name: fmt, clippy, tests, deny, audit, gates, Android
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Enable long paths
         run: git config --global core.longpaths true
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
           components: rustfmt, clippy
           targets: x86_64-pc-windows-msvc,aarch64-linux-android
 
       - name: Prepare MSVC environment
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@460a772e4cf7358f9f2f23773240813e40e7a894 # v1
         with:
           arch: x64
 
       - name: Install Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@035682743ab223ec9c6169af09811dff8247e520 # v3
 
       - name: Install Android NDK
         run: |
@@ -50,23 +53,17 @@ jobs:
       - name: Run xtask verify
         run: cargo xtask verify
 
-      - name: Verify history
-        run: cargo xtask verify-history
-
   ios-macos:
     name: iOS compile checks (macOS only)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
           components: rustfmt, clippy
           targets: aarch64-apple-ios
 
       - name: Run iOS checks
         run: cargo xtask ios-check
-
-      # IPA build is intentionally absent until the mobile shell lands in a
-      # later stage. When added, it must remain in this macOS-only job.

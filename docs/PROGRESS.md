@@ -194,7 +194,20 @@
   device test plan).
 - Verified workspace remains `#![forbid(unsafe_code)]` across all 5 crates.
 
+## Stage 10 — Release Engineering (complete)
+- Updated `.github/workflows/rust.yml` and added `.github/workflows/release.yml`
+  with **real SHA-pinned GitHub Actions** queried via `gh api` and
+  least-privilege `permissions:`.
+- Added `.github/dependabot.yml` (weekly Cargo + GitHub Actions updates) and
+  `docs/RELEASE.md` (checksum, CycloneDX SBOM, provenance, Android keystore,
+  and iOS unsigned sideload instructions).
+- Added `xtask/src/docs_gen.rs` (`cargo xtask docs`, `cargo xtask sbom`).
+- Updated `features.toml` so device-dependent features are `beta` (never
+  `stable` while Gate G1 is deferred).
+
 ## Next step
-- Proceed to Stage 10: Release engineering (SHA-pinned CI & release workflows,
-  Dependabot, local CycloneDX-compatible SBOM + SHA-256 checksums, GitHub
-  PRE-RELEASE labelled Beta).
+- Proceed to Stage 11: Generate `FEATURES.md` & `DETECTORS.md`, complete
+  `README.md`, `PRIVACY.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md`,
+  `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `REPORT.md`, run final
+  `cargo xtask verify` + `cargo xtask sbom`, publish GitHub Beta pre-release
+  via `gh`, and push final `rust-rewrite` backup.

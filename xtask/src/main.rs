@@ -6,6 +6,7 @@
 
 #![allow(clippy::print_stdout)]
 
+mod docs_gen;
 mod gates;
 mod icons;
 mod ocr_bench;
@@ -59,6 +60,10 @@ enum Commands {
     Screenshots,
     /// Capture deterministic motion filmstrips and assert pixel delta > 0.
     MotionFilm,
+    /// Generate FEATURES.md and DETECTORS.md from source registries.
+    Docs,
+    /// Generate `CycloneDX` 1.5 JSON SBOM and SHA256SUMS.txt under dist/.
+    Sbom,
 }
 
 fn main() -> Result<()> {
@@ -85,6 +90,8 @@ fn main() -> Result<()> {
         Commands::Gates => gates::run_all(&root),
         Commands::Screenshots => visual::screenshots(&root),
         Commands::MotionFilm => visual::motion_film(&root),
+        Commands::Docs => docs_gen::generate_docs(&root),
+        Commands::Sbom => docs_gen::generate_sbom(&root),
     }
 }
 

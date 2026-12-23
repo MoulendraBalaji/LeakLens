@@ -1,149 +1,150 @@
 # Feature ledger for the Rust rewrite.
-# `status` values: planned | in_progress | done | dropped
-# `evidence` paths must be committed before a feature can be marked done.
+# `status` values: planned | in_progress | beta | done | stable | dropped
+# Gate G1 is DEFERRED - unmeasured on device: device-dependent features MUST
+# stay `beta` (never `stable`) until physical-device evidence is recorded.
 
 version = 1
 
 [[feature]]
 id = "P0.1"
-name = "Multi-signal detection engine"
+name = "Multi-signal detection engine (42 rules + validators + optional PII)"
 verb = "MEASURE"
 status = "done"
-acceptance = "Regex, validators, entropy, and context signals produce explainable findings with no I/O."
-evidence = ["docs/evidence/p0.1-detectors.md"]
+acceptance = "42-rule catalog, Luhn/Verhoeff/CRC32/JWT validators, placeholder suppression, OCR-confusable normalization, and explainable findings with zero I/O."
+evidence = ["docs/evidence/p0.1-detectors.md", "DETECTORS.md"]
 
 [[feature]]
 id = "P0.2"
 name = "Exposure Score"
 verb = "MEASURE"
 status = "done"
-acceptance = "Score is a transparent function of finding types and severities; breakdown is shown in UI."
+acceptance = "Transparent 0-100 formula with monotonicity test and Doto odometer dial."
 evidence = ["docs/evidence/p0.2-score.md"]
 
 [[feature]]
 id = "P0.3"
-name = "Live Lens"
+name = "Live Lens (adaptive OCR + fusion + stickers)"
 verb = "MEASURE"
-status = "planned"
-acceptance = "Camera frames are sampled, OCR runs off the UI path, and overlays remain frame-stable."
-evidence = ["docs/evidence/p0.3-live-lens.md", "docs/evidence/g1-frame-pacing.md"]
+status = "beta"
+acceptance = "Unverified on device (Gate G1 DEFERRED). FrameTransform, FindingFuser, AdaptiveOcrController, and sticker UI implemented and unit-tested."
+evidence = ["docs/manual-device-test.md", "docs/emulator-smoke-test.md"]
 
 [[feature]]
 id = "P0.3a"
-name = "Embedded on-device OCR backends"
+name = "Embedded on-device OCR backend (`paddle-rten` primary)"
 verb = "MEASURE"
 status = "done"
-acceptance = "Hash-pinned embedded pure-Rust OCR backends (`rust-ocrs` and `paddle-rten`) return masked text and pixel regions off the UI path with zero runtime model I/O."
-evidence = ["docs/evidence/stage3-ocr.md", "docs/evidence/stage3b-decision-matrix.md"]
+acceptance = "SHA-pinned `ppocrv6-tiny` (Apache-2.0, 6.35 MB) runs offline with zero runtime I/O; `legacy-ocrs` gated OFF in release builds."
+evidence = ["docs/evidence/stage3b-decision-matrix.md", "docs/adr/ADR-0012-paddle-primary-deferred-g1.md"]
 
 [[feature]]
 id = "P0.3b"
 name = "OCR accuracy acceptance (synthetic + real photos)"
 verb = "MEASURE"
-status = "in_progress"
-acceptance = "Held-out mono >= 12 px CER <= 5% and synthetic recall >= 95% (met by `paddle-rten`: 1.13% CER, 52/52 single-line recall); real-photo recall >= 85% and multi-line over-redaction precision NOT yet verified."
+status = "beta"
+acceptance = "Synthetic mono>=12px CER 1.13% passes; real-world photo recall >=85% NOT YET VALIDATED."
 evidence = ["docs/evidence/stage3b-decision-matrix.md", "docs/capture-protocol.md"]
 
 [[feature]]
 id = "P0.4"
 name = "Secret Sonar"
 verb = "MEASURE"
-status = "planned"
-acceptance = "Optional haptic/audio density feedback respects reduced-motion and mute settings."
-evidence = ["docs/evidence/p0.4-sonar.md"]
+status = "beta"
+acceptance = "Unverified on device (Gate G1 DEFERRED). Cadence mapper honors mute and reduced-sensory settings."
+evidence = ["docs/manual-device-test.md"]
 
 [[feature]]
 id = "P0.5"
 name = "Fingerprint Vault"
 verb = "MEASURE"
-status = "planned"
-acceptance = "Only keyed hashes are persisted; raw registration input is masked and zeroized."
-evidence = ["docs/evidence/p0.5-vault.md"]
+status = "done"
+acceptance = "Keyed OCR-normalized HMAC-SHA-256 digests, min entropy/length gate, ChaCha20-Poly1305 AEAD storage, no-recoverable-secret test."
+evidence = ["crates/leaklens-vault/src/lib.rs"]
 
 [[feature]]
 id = "P0.6"
 name = "Entropy Topography"
 verb = "MEASURE"
-status = "in_progress"
-acceptance = "Heat map is derived from detector output and carries an explanatory legend."
+status = "done"
+acceptance = "Sliding-window Shannon entropy bands computed cleanly without retaining raw text."
 evidence = ["docs/evidence/p0.6-entropy.md"]
 
 [[feature]]
 id = "P0.7"
-name = "Irreversible image redaction"
+name = "Irreversible image redaction (opaque bars + metadata scrub)"
 verb = "SEAL"
-status = "planned"
-acceptance = "Solid bars replace detected regions and metadata is stripped from the exported image."
-evidence = ["docs/evidence/p0.7-redaction.md"]
+status = "beta"
+acceptance = "Unverified on device (Gate G1 DEFERRED). Solid opaque ink bars burned into metadata-free RGB buffers; manual bars always available."
+evidence = ["crates/leaklens-ocr/src/seal.rs"]
 
 [[feature]]
 id = "P0.8"
-name = "Redaction Proof"
+name = "Redaction Proof (best-effort, OCR + pixel residual check)"
 verb = "PROVE"
-status = "planned"
-acceptance = "Sealed output is re-scanned; the receipt records pass/fail and detector version."
-evidence = ["docs/evidence/p0.8-proof.md"]
+status = "beta"
+acceptance = "Unverified on device. Secondary pixel-level residual check proven to catch half-redacted box even if OCR returns 0 findings; labelled best-effort."
+evidence = ["crates/leaklens-ocr/src/seal.rs"]
 
 [[feature]]
 id = "P0.9"
 name = "Length-aware text redaction"
 verb = "SEAL"
 status = "done"
-acceptance = "Overlaps, Unicode, PEM blocks, and length preservation hold under property tests."
-evidence = ["docs/evidence/p0.9-text-redaction.md"]
+acceptance = "Overlaps, Unicode, PEM blocks, and length preservation verified under property tests and canary regression."
+evidence = ["docs/evidence/p0.9-text-redaction.md", "crates/leaklens-core/tests/canary.rs"]
 
 [[feature]]
 id = "P1.10"
 name = "Airlock share target"
 verb = "SEAL"
-status = "planned"
-acceptance = "Incoming shared text/images are scanned and cleaned before any onward share."
-evidence = ["docs/evidence/p1.10-airlock.md"]
+status = "beta"
+acceptance = "Unverified on device (Android intent host pending). Strict MIME allowlist and 256 KiB / 20 MiB limits unit-tested."
+evidence = ["crates/leaklens-app/src/seal.rs"]
 
 [[feature]]
 id = "P1.11"
 name = "Burn Session"
 verb = "PROVE"
-status = "planned"
-acceptance = "Session data is zeroized on exit; OS-level residue limitations are documented."
-evidence = ["docs/evidence/p1.11-burn.md"]
+status = "done"
+acceptance = "Transient buffers zeroized on burn with residue meter and secure-window flag contract."
+evidence = ["crates/leaklens-app/src/seal.rs"]
 
 [[feature]]
 id = "P1.12"
 name = "Picker import and diff-only scan"
 verb = "MEASURE"
-status = "planned"
-acceptance = "Imports use system picker with no broad storage permission; diff mode scans added lines only."
-evidence = ["docs/evidence/p1.12-import.md"]
+status = "done"
+acceptance = "Bounded unified git-diff added-lines parser with file/line mapping implemented and tested."
+evidence = ["crates/leaklens-core/src/diff.rs"]
 
 [[feature]]
 id = "P1.13"
 name = "Offline rotation runbooks"
 verb = "PROVE"
-status = "planned"
-acceptance = "Runbooks are embedded and no link is opened automatically."
-evidence = ["docs/evidence/p1.13-runbooks.md"]
+status = "done"
+acceptance = "Embedded per-provider revoke/rotate checklists; never auto-opens links."
+evidence = ["crates/leaklens-app/src/prove.rs"]
 
 [[feature]]
 id = "P1.14"
-name = "Reports (JSON, Markdown, SARIF)"
+name = "Reports (JSON, Markdown, SARIF 2.1.0)"
 verb = "PROVE"
-status = "planned"
-acceptance = "Reports are masked by default and SARIF validates against 2.1.0 schema."
-evidence = ["docs/evidence/p1.14-reports.md"]
+status = "done"
+acceptance = "Masked by default; unmasked requires explicit confirmation; canary test confirms zero secret leakage."
+evidence = ["crates/leaklens-core/src/reports.rs", "crates/leaklens-core/tests/canary.rs"]
 
 [[feature]]
 id = "P2.15"
-name = "PROVE screen"
+name = "PROVE screen + Device Check"
 verb = "PROVE"
-status = "planned"
-acceptance = "Shows runtime permission/network evidence, SBOM reference, and how to verify locally."
-evidence = ["docs/evidence/p2.15-prove.md"]
+status = "done"
+acceptance = "Discloses deferred Gate G1, build hash, SBOM count, OS permission contract, and 2-min Device Check evaluator."
+evidence = ["crates/leaklens-app/src/render.rs", "crates/leaklens-app/src/prove.rs"]
 
 [[feature]]
 id = "P2.16"
-name = "Custom rules and masked history"
+name = "Custom rules and opt-in masked history"
 verb = "MEASURE"
-status = "planned"
-acceptance = "Custom rules are local-only; encrypted history is opt-in, masked, expiring, and wipeable."
-evidence = ["docs/evidence/p2.16-rules-history.md"]
+status = "done"
+acceptance = "Bounded linear-time custom rules and disabled-by-default expiring wipeable masked history store."
+evidence = ["crates/leaklens-core/src/custom_rules.rs", "crates/leaklens-app/src/prove.rs"]
