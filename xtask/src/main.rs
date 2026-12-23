@@ -6,7 +6,10 @@
 
 #![allow(clippy::print_stdout)]
 
+mod gates;
+mod icons;
 mod ocr_bench;
+mod visual;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -48,6 +51,14 @@ enum Commands {
     Status,
     /// Benchmark OCR backends on synthetic secret-shaped images.
     OcrBench(ocr_bench::OcrBenchArgs),
+    /// Render Android, iOS, splash, banner, and social-preview PNGs from SVGs.
+    Icons,
+    /// Run policy gates (motion.toml, features.toml, default OCR air-gap).
+    Gates,
+    /// Capture 5-viewport x 2-theme screenshots via headless Chromium.
+    Screenshots,
+    /// Capture deterministic motion filmstrips and assert pixel delta > 0.
+    MotionFilm,
 }
 
 fn main() -> Result<()> {
@@ -70,6 +81,10 @@ fn main() -> Result<()> {
         Commands::IosCheck => ios_check(&root),
         Commands::Status => status(&root),
         Commands::OcrBench(args) => ocr_bench::run(&args),
+        Commands::Icons => icons::run(&root),
+        Commands::Gates => gates::run_all(&root),
+        Commands::Screenshots => visual::screenshots(&root),
+        Commands::MotionFilm => visual::motion_film(&root),
     }
 }
 
@@ -101,6 +116,7 @@ fn verify(root: &Path) -> Result<()> {
     )?;
     cmd(root, "cargo", &["deny", "check"], &[])?;
     audit(root)?;
+    gates::run_all(root)?;
     android_check(root)?;
     ios_check(root)?;
     println!("xtask verify: OK");

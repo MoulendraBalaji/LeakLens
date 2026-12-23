@@ -1,0 +1,251 @@
+# Motion registry enforced by `cargo xtask verify`.
+# Every route, overlay, and primary interactive component must declare enter,
+# exit, shared elements, token references, reduced-motion alternative, and haptic.
+
+version = 1
+
+[tokens]
+durations = ["--dur-tap", "--dur-snap", "--dur-base", "--dur-scene", "--dur-hero"]
+easings = ["--ease-out", "--ease-snap", "--spring-stamp"]
+
+[[entry]]
+id = "boot"
+kind = "route"
+enter = "field-blink-wipe"
+exit = "opacity-scale-out"
+shared_elements = ["squint-eye"]
+duration = "--dur-hero"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "none"
+
+[[entry]]
+id = "first-run"
+kind = "route"
+enter = "beat-word-rise"
+exit = "ring-settle-out"
+shared_elements = ["squint-eye", "lens-ring"]
+duration = "--dur-scene"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"
+
+[[entry]]
+id = "measure"
+kind = "route"
+enter = "iris-wipe-scene-entry"
+exit = "fade-slide-8px-out"
+shared_elements = ["squint-eye", "score-odometer", "lens-ring"]
+duration = "--dur-scene"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"
+
+[[entry]]
+id = "live-lens"
+kind = "route"
+enter = "iris-wipe-brackets"
+exit = "fade-slide-8px-out"
+shared_elements = ["squint-eye", "score-odometer"]
+duration = "--dur-scene"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"
+
+[[entry]]
+id = "triage"
+kind = "route"
+enter = "sticker-to-card-flip"
+exit = "card-dismiss-slide"
+shared_elements = ["finding-sticker", "triage-card"]
+duration = "--dur-base"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "soft-double"
+
+[[entry]]
+id = "seal"
+kind = "route"
+enter = "iris-wipe-bar-slam"
+exit = "fade-slide-8px-out"
+shared_elements = ["squint-eye", "seal-bar", "lens-ring"]
+duration = "--dur-scene"
+easing = "--spring-stamp"
+reduced_motion = "instant-swap-crossfade"
+haptic = "thud"
+
+[[entry]]
+id = "receipt"
+kind = "route"
+enter = "receipt-print-bottom"
+exit = "fade-slide-8px-out"
+shared_elements = ["score-odometer"]
+duration = "--dur-hero"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "rattle"
+
+[[entry]]
+id = "prove"
+kind = "route"
+enter = "iris-wipe-scene-entry"
+exit = "fade-slide-8px-out"
+shared_elements = ["squint-eye", "lens-ring"]
+duration = "--dur-scene"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"
+
+[[entry]]
+id = "vault"
+kind = "route"
+enter = "field-scramble-in"
+exit = "fade-slide-8px-out"
+shared_elements = ["squint-eye"]
+duration = "--dur-base"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"
+
+[[entry]]
+id = "settings"
+kind = "route"
+enter = "panel-pull-down"
+exit = "panel-retract-up"
+shared_elements = []
+duration = "--dur-base"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"
+
+[[entry]]
+id = "gallery"
+kind = "route"
+enter = "scene-entry-stagger"
+exit = "fade-slide-8px-out"
+shared_elements = ["squint-eye", "lens-ring"]
+duration = "--dur-base"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "none"
+
+[[entry]]
+id = "sheet-why-flagged"
+kind = "overlay"
+enter = "sheet-rise-spring"
+exit = "sheet-drop-out"
+shared_elements = []
+duration = "--dur-base"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "none"
+
+[[entry]]
+id = "dialog-unmasked-confirm"
+kind = "overlay"
+enter = "dialog-scale-in"
+exit = "dialog-scale-out"
+shared_elements = []
+duration = "--dur-snap"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "thud"
+
+[[entry]]
+id = "toast-undo"
+kind = "overlay"
+enter = "toast-rise-in"
+exit = "toast-drop-out"
+shared_elements = []
+duration = "--dur-snap"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "soft-double"
+
+[[entry]]
+id = "dialog-permission"
+kind = "overlay"
+enter = "dialog-scale-in"
+exit = "dialog-scale-out"
+shared_elements = []
+duration = "--dur-snap"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "none"
+
+[[entry]]
+id = "lens-ring"
+kind = "component"
+enter = "ring-detent-snap"
+exit = "ring-settle"
+shared_elements = ["lens-ring"]
+duration = "--dur-snap"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"
+
+[[entry]]
+id = "squint-eye"
+kind = "component"
+enter = "eye-state-transform"
+exit = "eye-blink-reset"
+shared_elements = ["squint-eye"]
+duration = "--dur-base"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "none"
+
+[[entry]]
+id = "score-odometer"
+kind = "component"
+enter = "digit-strip-roll"
+exit = "opacity-out"
+shared_elements = ["score-odometer"]
+duration = "--dur-scene"
+easing = "--ease-out"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"
+
+[[entry]]
+id = "seal-bar"
+kind = "component"
+enter = "bar-slam-overshoot"
+exit = "bar-hold"
+shared_elements = ["seal-bar"]
+duration = "--dur-base"
+easing = "--spring-stamp"
+reduced_motion = "instant-swap-crossfade"
+haptic = "thud"
+
+[[entry]]
+id = "triage-card"
+kind = "component"
+enter = "card-spring-in"
+exit = "card-throw-out"
+shared_elements = ["triage-card"]
+duration = "--dur-base"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "soft-double"
+
+[[entry]]
+id = "toggle-snap"
+kind = "component"
+enter = "thumb-translate-snap"
+exit = "thumb-translate-snap"
+shared_elements = []
+duration = "--dur-tap"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"
+
+[[entry]]
+id = "pill-button"
+kind = "component"
+enter = "press-scale-97"
+exit = "release-overshoot"
+shared_elements = []
+duration = "--dur-tap"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "tick"

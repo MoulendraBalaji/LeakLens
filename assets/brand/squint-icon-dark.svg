@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="LeakLens Squint dark icon">
+  <rect width="1024" height="1024" fill="#0E0E0D"/>
+  <circle cx="512" cy="512" r="300" fill="none" stroke="#FF4B1F" stroke-width="64"/>
+  <rect x="444" y="456" width="248" height="112" rx="0" fill="#F2EEE6"/>
+</svg>

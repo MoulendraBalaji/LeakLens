@@ -1,0 +1,247 @@
+//! Headless Chromium screenshot pack and motion-filmstrip generator.
+//!
+//! Runs strictly in `xtask` (never in the app). Uses local HTML files generated
+//! from `leaklens_app::render::render_page` and local `assets/styles/squint.css`.
+
+#![allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+
+use anyhow::{Context, Result, bail};
+use image::{RgbaImage, imageops};
+use leaklens_app::motion::{EyeState, Route};
+use leaklens_app::render::{ViewModel, render_page};
+use leaklens_app::theme::Theme;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const VIEWPORTS: [(u32, u32, &str); 5] = [
+    (360, 800, "360x800"),
+    (412, 915, "412x915"),
+    (390, 844, "390x844"),
+    (430, 932, "430x932"),
+    (768, 1024, "768x1024"),
+];
+const FILM_TIMES_MS: [u32; 6] = [0, 60, 120, 240, 420, 700];
+
+/// Captures 5 sizes × 2 themes plus key routes into `docs/evidence/screenshots/`.
+pub fn screenshots(root: &Path) -> Result<()> {
+    let browser = find_browser().context("no Chrome or Edge executable found for screenshots")?;
+    let out_dir = root.join("docs").join("evidence").join("screenshots");
+    fs::create_dir_all(&out_dir)?;
+    let tmp = root.join("target").join("visual-tmp");
+    fs::create_dir_all(&tmp)?;
+    let css_href = root
+        .join("assets")
+        .join("styles")
+        .join("squint.css")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let css_url = format!("file:///{css_href}");
+
+    // 5 sizes × 2 themes on MEASURE Home.
+    for (w, h, label) in VIEWPORTS {
+        for theme in [Theme::Daylight, Theme::Night] {
+            let html = settle_animations(
+                &render_page(&ViewModel {
+                    theme,
+                    route: Route::Measure,
+                    eye_state: EyeState::Idle,
+                    score: 42,
+                    finding_count: 3,
+                    build_hash: "beta-local".to_string(),
+                    sbom_count: 177,
+                    iris_active: false,
+                    css_href: css_url.clone(),
+                }),
+                w,
+            );
+            let html_path = tmp.join(format!("measure-{label}-{}.html", theme.as_attr()));
+            fs::write(&html_path, html)?;
+            let png_path = out_dir.join(format!("measure-{label}-{}.png", theme.as_attr()));
+            capture_html(&browser, &html_path, &png_path, w, h)?;
+        }
+    }
+
+    // Representative screen pack at 390×844 (both themes for key screens + gallery).
+    for (route, eye, score) in [
+        (Route::Boot, EyeState::Idle, 0),
+        (Route::FirstRun, EyeState::Curious, 0),
+        (Route::LiveLens, EyeState::Squint, 68),
+        (Route::Triage, EyeState::Squint, 68),
+        (Route::Seal, EyeState::SealSlam, 0),
+        (Route::Receipt, EyeState::Proud, 0),
+        (Route::Prove, EyeState::Proud, 0),
+        (Route::Vault, EyeState::Curious, 0),
+        (Route::Settings, EyeState::Idle, 0),
+        (Route::Gallery, EyeState::Idle, 42),
+    ] {
+        let themes: &[Theme] = if matches!(route, Route::Gallery | Route::Seal | Route::Prove) {
+            &[Theme::Daylight, Theme::Night]
+        } else {
+            &[Theme::Daylight]
+        };
+        for &theme in themes {
+            let html = settle_animations(
+                &render_page(&ViewModel {
+                    theme,
+                    route,
+                    eye_state: eye,
+                    score,
+                    finding_count: 3,
+                    build_hash: "beta-local".to_string(),
+                    sbom_count: 177,
+                    iris_active: false,
+                    css_href: css_url.clone(),
+                }),
+                390,
+            );
+            let html_path = tmp.join(format!("{}-{}.html", route.id(), theme.as_attr()));
+            fs::write(&html_path, html)?;
+            let png_path = out_dir.join(format!("{}-{}.png", route.id(), theme.as_attr()));
+            capture_html(&browser, &html_path, &png_path, 390, 844)?;
+        }
+    }
+    println!("screenshots: OK ({})", out_dir.display());
+    Ok(())
+}
+
+/// Captures deterministic motion filmstrips at 0, 60, 120, 240, 420, 700 ms.
+/// Fails if any transition shows zero pixel change across its frames.
+pub fn motion_film(root: &Path) -> Result<()> {
+    let browser = find_browser().context("no Chrome or Edge executable found for motion-film")?;
+    let out_dir = root.join("docs").join("evidence").join("motion");
+    fs::create_dir_all(&out_dir)?;
+    let tmp = root.join("target").join("motion-tmp");
+    fs::create_dir_all(&tmp)?;
+    let css_href = root
+        .join("assets")
+        .join("styles")
+        .join("squint.css")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let css_url = format!("file:///{css_href}");
+
+    let cases: [(&str, Route, EyeState, bool); 4] = [
+        ("iris-wipe", Route::Measure, EyeState::Idle, true),
+        ("scene-entry", Route::Measure, EyeState::Curious, false),
+        ("seal-slam", Route::Seal, EyeState::SealSlam, false),
+        ("receipt-print", Route::Receipt, EyeState::Proud, false),
+    ];
+
+    for (name, route, eye, iris_active) in cases {
+        let mut frames: Vec<RgbaImage> = Vec::with_capacity(FILM_TIMES_MS.len());
+        let base_html = render_page(&ViewModel {
+            theme: Theme::Daylight,
+            route,
+            eye_state: eye,
+            score: 42,
+            finding_count: 3,
+            build_hash: "beta-local".to_string(),
+            sbom_count: 177,
+            iris_active,
+            css_href: css_url.clone(),
+        });
+        for t in FILM_TIMES_MS {
+            // xtask-only time-freeze stylesheet (no JS injected into app source).
+            let freeze = format!(
+                "<style>html,body{{width:360px !important;max-width:360px !important;overflow-x:hidden !important;}}*,*::before,*::after{{animation-delay:-{t}ms !important;animation-play-state:paused !important;}}</style></head>"
+            );
+            let html = base_html.replace("</head>", &freeze);
+            let html_path = tmp.join(format!("{name}-{t}.html"));
+            let png_path = tmp.join(format!("{name}-{t}.png"));
+            fs::write(&html_path, html)?;
+            capture_html(&browser, &html_path, &png_path, 360, 640)?;
+            let img = image::open(&png_path)
+                .with_context(|| format!("failed to load frame {}", png_path.display()))?
+                .to_rgba8();
+            frames.push(imageops::resize(
+                &img,
+                180,
+                320,
+                imageops::FilterType::Triangle,
+            ));
+        }
+
+        let delta = max_frame_delta(&frames);
+        if delta == 0 {
+            bail!("motion-film '{name}' failed: zero pixel change across 0..700 ms frames");
+        }
+        let strip_w = 180 * frames.len() as u32;
+        let mut strip = RgbaImage::new(strip_w, 320);
+        for (idx, frame) in frames.iter().enumerate() {
+            imageops::replace(&mut strip, frame, i64::from(idx as u32 * 180), 0);
+        }
+        let strip_path = out_dir.join(format!("{name}-filmstrip.png"));
+        strip
+            .save(&strip_path)
+            .with_context(|| format!("failed to save {}", strip_path.display()))?;
+        println!(
+            "motion-film {name}: OK (changed_pixels={delta}, strip={})",
+            strip_path.display()
+        );
+    }
+    Ok(())
+}
+
+fn max_frame_delta(frames: &[RgbaImage]) -> usize {
+    let Some(first) = frames.first() else {
+        return 0;
+    };
+    let mut best = 0_usize;
+    for frame in &frames[1..] {
+        let mut changed = 0_usize;
+        for (a, b) in first.pixels().zip(frame.pixels()) {
+            if a != b {
+                changed += 1;
+            }
+        }
+        if changed > best {
+            best = changed;
+        }
+    }
+    best
+}
+
+fn find_browser() -> Option<PathBuf> {
+    let candidates = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ];
+    for candidate in candidates {
+        let path = PathBuf::from(candidate);
+        if path.exists() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn settle_animations(html: &str, width: u32) -> String {
+    // Settle entrance animations and pin layout width to exact mobile viewport
+    // (desktop Windows Chrome floors headless window layout width at ~500 px).
+    let style = format!(
+        "<style>html,body{{width:{width}px !important;max-width:{width}px !important;overflow-x:hidden !important;}}*,*::before,*::after{{animation-delay:-999ms !important;animation-play-state:paused !important;}}</style></head>"
+    );
+    html.replace("</head>", &style)
+}
+
+fn capture_html(browser: &Path, html: &Path, png: &Path, width: u32, height: u32) -> Result<()> {
+    let url = format!("file:///{}", html.to_string_lossy().replace('\\', "/"));
+    let status = Command::new(browser)
+        .args([
+            "--headless=new",
+            "--disable-gpu",
+            "--hide-scrollbars",
+            "--force-device-scale-factor=1",
+            &format!("--window-size={width},{height}"),
+            &format!("--screenshot={}", png.display()),
+            &url,
+        ])
+        .status()
+        .with_context(|| format!("failed to run {}", browser.display()))?;
+    if !status.success() || !png.exists() {
+        bail!("headless screenshot failed for {}", png.display());
+    }
+    Ok(())
+}

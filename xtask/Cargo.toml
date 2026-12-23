@@ -15,10 +15,14 @@ legacy-ocrs = ["leaklens-ocr/legacy-ocrs"]
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+leaklens-app = { path = "../crates/leaklens-app" }
 leaklens-core = { path = "../crates/leaklens-core" }
 leaklens-ocr = { path = "../crates/leaklens-ocr" }
 ab_glyph = "0.2.33"
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+resvg = { version = "0.50", default-features = false, features = ["text", "system-fonts"] }
+serde = { version = "1.0", features = ["derive"] }
+toml = "1.2"
 
 [lints]
 workspace = true

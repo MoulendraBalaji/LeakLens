@@ -105,8 +105,39 @@
    synthetic Slack fixture in historical commit `60a2792` (since refactored in
    `632edd4` to construct from parts).
 
+## Section 0 Rollback (2026-12-23)
+- Checked `git log` / `origin/rust-rewrite`: commit `60a2792` was not an
+  ancestor of `rust-rewrite` (rewritten earlier to `7f9857a` for push
+  protection). HEAD `ac3117f` (already pushed to `origin/rust-rewrite`) matched
+  the Section 2 OCR decision (`paddle-rten` primary, `legacy-ocrs` non-default
+  feature OFF in release, `ADR-0012`).
+- Discarded uncommitted "Field Instrument" Stage 4 drafts: reverted `Cargo.lock`,
+  `DESIGN.md`, `crates/leaklens-app/Cargo.toml`, `crates/leaklens-app/src/lib.rs`,
+  and `docs/UI_SKILLS_COMPLIANCE.md`; deleted `assets/brand/`, `assets/styles/`,
+  `crates/leaklens-app/src/{motion,theme}.rs`, `docs/DESIGN_SYSTEM.md`, and
+  `docs/MOTION.md`. Confirmed clean tree and green `cargo xtask verify`.
+
+## Stage 4 — SQUINT Design System & Motion Gate (complete)
+- Bundled 3 local OFL variable fonts (`Bricolage Grotesque`, `Doto`,
+  `Martian Mono`) + licenses + SHA-256 attribution under `assets/fonts/squint/`.
+- Built `crates/leaklens-app` (`#![forbid(unsafe_code)]`, zero external deps):
+  `theme.rs` (WCAG AA tests, Night `#5C73FF` fix), `voice.rs` (banned-word,
+  exclamation, and emoji tests), `motion.rs` (7-state `EyeState`, `Presence`
+  mid-flight interruptible state machine, 3-detent `LensRingState`), and
+  `render.rs` (strict-CSP semantic HTML/SVG renderer for all 11 routes + dev
+  component gallery).
+- Added `motion.toml`, `assets/styles/squint.css` (compositor-only, zero
+  gradients/glows/blur/shadows), and automated `xtask/src/gates.rs` checks
+  inside `cargo xtask verify` (motion gate, deferred-G1 features gate, default
+  OCR graph free of `ocrs` / CC BY-SA weights).
+- Generated brand icons (`cargo xtask icons`), 5-size × 2-theme + route
+  screenshots (`cargo xtask screenshots`), and 4 pixel-delta-verified motion
+  filmstrips (`cargo xtask motion-film`).
+- Completed visual `improve-ui` audit (`docs/evidence/ui-audit-stage4.md`) and
+  recorded `ADR-0013`.
+- **Gate G1 status:** `DEFERRED – unmeasured on device`.
+
 ## Next step
-- **STOP before Stage 4.** Present the Stage 3b decision matrix, Gate G1
-  pass/fail checklist, capture protocol, and manual Android device procedure for
-  user decision (pure-Rust `paddle-rten` vs adding proprietary platform OCR, and
-  supplying real device/photo measurements).
+- Proceed to Stage 5: MEASURE experience (40+ detectors, validators, optional
+  PII pack, diff-only parser, Entropy Topography, multi-frame fusion, adaptive
+  OCR worker, Live Lens, Triage Deck).
