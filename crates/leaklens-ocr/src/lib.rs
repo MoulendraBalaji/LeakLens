@@ -9,6 +9,7 @@
 
 pub mod live;
 pub mod platform;
+pub mod seal;
 
 use leaklens_core::secret::SecretInput;
 #[cfg(feature = "legacy-ocrs")]

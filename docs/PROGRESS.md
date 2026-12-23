@@ -161,7 +161,18 @@
 - Verified no-recoverable-secret invariant, tamper detection, and OCR-confusable
   matching via unit tests.
 
+## Stage 7 — SEAL Experience (complete)
+- Added `crates/leaklens-ocr/src/seal.rs`: irreversible solid ink bar burning
+  (`#111110`, metadata-free raw RGB pipeline), secondary pixel-level residual
+  contrast check (`residual_contrast_check`), `"best-effort"` `RedactionProof`
+  (proven to catch an intentionally half-redacted box even when OCR reports 0
+  findings), and content-free `RedactionReceipt` with SHA-256 input/output
+  hashes and counts only.
+- Added `crates/leaklens-app/src/seal.rs`: strict `Airlock` MIME/size gate
+  (`256 KiB` text, `20 MiB` image) and ephemeral `BurnSession` with residue
+  meter and zeroization on burn.
+
 ## Next step
-- Proceed to Stage 7: SEAL experience (irreversible image redaction + metadata
-  scrub, best-effort Redaction Proof with secondary pixel-level residual check,
-  Receipt builder, Airlock MIME/size gate, Burn Session state machine).
+- Proceed to Stage 8: PROVE + extras (local Device Check diagnostic,
+  Airplane-Mode Challenge, offline Rotation Runbooks, masked JSON/Markdown/SARIF
+  2.1.0 reports, custom rules, opt-in masked history, emulator smoke script).

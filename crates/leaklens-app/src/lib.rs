@@ -10,6 +10,8 @@
 pub mod motion;
 /// Pure-Rust HTML/SVG renderer for every route and the component gallery.
 pub mod render;
+/// Airlock share-target validation and ephemeral Burn Session.
+pub mod seal;
 /// SQUINT color system, themes, pillars, and WCAG AA contrast checks.
 pub mod theme;
 /// Triage Deck state machine with accessible button actions and Undo.
