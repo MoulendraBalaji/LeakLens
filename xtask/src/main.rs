@@ -6,6 +6,7 @@
 
 #![allow(clippy::print_stdout)]
 
+mod banners;
 mod docs_gen;
 mod gates;
 mod icons;
@@ -54,6 +55,8 @@ enum Commands {
     OcrBench(ocr_bench::OcrBenchArgs),
     /// Render Android, iOS, splash, banner, and social-preview PNGs from SVGs.
     Icons,
+    /// Render studio-grade banners using headless Chromium + bundled OFL fonts.
+    Banners,
     /// Run policy gates (motion.toml, features.toml, default OCR air-gap).
     Gates,
     /// Capture 5-viewport x 2-theme screenshots via headless Chromium.
@@ -87,6 +90,7 @@ fn main() -> Result<()> {
         Commands::Status => status(&root),
         Commands::OcrBench(args) => ocr_bench::run(&args),
         Commands::Icons => icons::run(&root),
+        Commands::Banners => banners::render_banners(&root),
         Commands::Gates => gates::run_all(&root),
         Commands::Screenshots => visual::screenshots(&root),
         Commands::MotionFilm => visual::motion_film(&root),

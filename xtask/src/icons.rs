@@ -91,9 +91,10 @@ pub fn run(root: &Path) -> Result<()> {
         true,
     )?;
 
-    // README banner and social preview.
-    render_png(&banner, 1280, 640, &out.join("readme-banner.png"), true)?;
-    render_png(&banner, 1200, 630, &out.join("social-preview.png"), true)?;
+    // Note: readme-banner.png, logo-banner.png, and social-preview.png are
+    // rendered by `cargo xtask banners` using headless Chromium + bundled OFL
+    // variable fonts (Bricolage Grotesque, Doto, Martian Mono).
+    let _ = banner;
 
     println!("icons: OK (rendered under assets/brand/rendered/)");
     Ok(())

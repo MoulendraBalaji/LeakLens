@@ -2,9 +2,6 @@
   <img src="assets/brand/rendered/readme-banner.png" alt="LeakLens — Measure what you expose." width="100%" />
 </p>
 
-<h1 align="center">LeakLens</h1>
-<p align="center"><strong>Measure what you expose.</strong> — Offline-first, pure-Rust secret exposure instrument.</p>
-
 <p align="center">
   <a href="REPORT.md"><img src="https://img.shields.io/badge/Gate%20G1-DEFERRED%20(unmeasured)-FF4B1F?style=flat-square" alt="Gate G1 Deferred" /></a>
   <a href="FEATURES.md"><img src="https://img.shields.io/badge/Status-Beta%20Pre--Release-1F3BFF?style=flat-square" alt="Beta Pre-Release" /></a>
@@ -86,3 +83,7 @@ cargo xtask motion-film     # capture 4 filmstrips and assert pixel delta > 0
 ## License
 
 MIT — see [LICENSE](LICENSE). Bundled OFL fonts live in `assets/fonts/squint/`. Default OCR weights (`ppocrv6-tiny`) are Apache-2.0 (`assets/models/ATTRIBUTION.md`). Legacy `rust-ocrs` (CC BY-SA 4.0) is gated behind non-default feature `legacy-ocrs` and is OFF in release builds.
+
+<p align="center">
+  <img src="assets/brand/rendered/logo-banner.png" alt="LeakLens logo banner" width="100%" />
+</p>
