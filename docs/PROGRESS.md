@@ -205,9 +205,14 @@
 - Updated `features.toml` so device-dependent features are `beta` (never
   `stable` while Gate G1 is deferred).
 
+## Stage 11 — Docs Completion & Final Report (complete)
+- Updated `README.md` (SQUINT banner, real screenshots, iris-wipe filmstrip,
+  Gate G1 deferred notice), `docs/ARCHITECTURE.md` (Mermaid diagram),
+  `PRIVACY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and
+  `REPORT.md`.
+- Ran final `cargo xtask verify` (green) and `cargo xtask sbom`.
+
 ## Next step
-- Proceed to Stage 11: Generate `FEATURES.md` & `DETECTORS.md`, complete
-  `README.md`, `PRIVACY.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md`,
-  `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `REPORT.md`, run final
-  `cargo xtask verify` + `cargo xtask sbom`, publish GitHub Beta pre-release
-  via `gh`, and push final `rust-rewrite` backup.
+- Complete Gate G1 closeout checklist in `REPORT.md` when a real phone and
+  fake-secret photo corpus are available; promote `beta` features to `stable`
+  and remove `legacy-ocrs` only after device measurements pass.
