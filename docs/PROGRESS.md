@@ -151,7 +151,17 @@
 - Added `crates/leaklens-app/src/triage.rs`: deterministic `TriageDeckState`
   with swipe/button decisions, evidence inspect toggle, and single-step Undo.
 
+## Stage 6 — Fingerprint Vault (complete)
+- Implemented `crates/leaklens-vault` (`#![forbid(unsafe_code)]`) with
+  HKDF-SHA-256 subkey derivation, keyed HMAC-SHA-256 fingerprints,
+  OCR-confusable normalization on registration and sliding-window match,
+  minimum length/entropy enforcement, and ChaCha20-Poly1305 AEAD storage.
+- Added `KeyStore`, `MockKeyStore`, and `PermissionInspector` contracts to
+  `crates/leaklens-platform`.
+- Verified no-recoverable-secret invariant, tamper detection, and OCR-confusable
+  matching via unit tests.
+
 ## Next step
-- Proceed to Stage 6: Fingerprint Vault (`leaklens-vault`) with keyed
-  HMAC-SHA-256 fingerprints, OCR-confusable tolerance, minimum-entropy check,
-  ChaCha20-Poly1305 encrypted store, and keystore trait contract.
+- Proceed to Stage 7: SEAL experience (irreversible image redaction + metadata
+  scrub, best-effort Redaction Proof with secondary pixel-level residual check,
+  Receipt builder, Airlock MIME/size gate, Burn Session state machine).
