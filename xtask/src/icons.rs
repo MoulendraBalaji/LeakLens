@@ -21,7 +21,6 @@ pub fn run(root: &Path) -> Result<()> {
         fs::read(brand.join("squint-icon-dark.svg")).context("missing squint-icon-dark.svg")?;
     let fg =
         fs::read(brand.join("squint-adaptive-fg.svg")).context("missing squint-adaptive-fg.svg")?;
-    let banner = fs::read(brand.join("squint-banner.svg")).context("missing squint-banner.svg")?;
 
     // Android adaptive layers + legacy densities + Play 512 px.
     for (name, size) in [
@@ -91,10 +90,9 @@ pub fn run(root: &Path) -> Result<()> {
         true,
     )?;
 
-    // Note: readme-banner.png, logo-banner.png, and social-preview.png are
-    // rendered by `cargo xtask banners` using headless Chromium + bundled OFL
-    // variable fonts (Bricolage Grotesque, Doto, Martian Mono).
-    let _ = banner;
+    // Note: readme-banner.png, logo-banner.png, motion-banner.png, and
+    // social-preview.png are rendered by `cargo xtask banners` using headless
+    // Chromium + bundled OFL variable fonts (Bricolage Grotesque, Doto, Martian Mono).
 
     println!("icons: OK (rendered under assets/brand/rendered/)");
     Ok(())

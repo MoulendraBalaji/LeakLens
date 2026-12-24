@@ -379,7 +379,19 @@ fn cmd(root: &Path, program: &str, args: &[&str], extra: &[(String, String)]) ->
 }
 
 fn msvc_env() -> Result<Vec<(String, String)>> {
-    let vc = find_vc_tools()?;
+    let Ok(vc) = find_vc_tools() else {
+        // Already inside a VS Developer shell or link.exe is already on PATH.
+        if Command::new("where")
+            .arg("link.exe")
+            .output()
+            .is_ok_and(|o| o.status.success())
+        {
+            return Ok(Vec::new());
+        }
+        bail!(
+            "MSVC link.exe not found (checked ProgramFiles, ProgramFiles(x86), VCToolsInstallDir, and PATH)"
+        );
+    };
     let mut path = vec![vc.join("bin").join("Hostx64").join("x64")];
     let mut include = vec![vc.join("include")];
     let mut lib = vec![vc.join("lib").join("x64")];
@@ -411,25 +423,56 @@ fn msvc_env() -> Result<Vec<(String, String)>> {
 }
 
 fn find_vc_tools() -> Result<PathBuf> {
-    let program_files =
-        env::var("ProgramFiles(x86)").unwrap_or_else(|_| "C:\\Program Files (x86)".to_string());
-    let vs_root = Path::new(&program_files).join("Microsoft Visual Studio");
-    let mut installations = dirs_under(&vs_root).unwrap_or_default();
-    for installation in installations.clone() {
-        installations.extend(dirs_under(&installation).unwrap_or_default());
+    if let Ok(explicit) = env::var("VCToolsInstallDir") {
+        let tool = PathBuf::from(explicit);
+        if tool
+            .join("bin")
+            .join("Hostx64")
+            .join("x64")
+            .join("link.exe")
+            .exists()
+        {
+            return Ok(tool);
+        }
+    }
+    let mut roots = Vec::new();
+    for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Ok(val) = env::var(var) {
+            let vs = PathBuf::from(val).join("Microsoft Visual Studio");
+            if vs.exists() {
+                roots.push(vs);
+            }
+        }
+    }
+    if roots.is_empty() {
+        for fallback in [
+            r"C:\Program Files\Microsoft Visual Studio",
+            r"C:\Program Files (x86)\Microsoft Visual Studio",
+        ] {
+            let vs = PathBuf::from(fallback);
+            if vs.exists() {
+                roots.push(vs);
+            }
+        }
     }
     let mut candidates = Vec::new();
-    for installation in installations {
-        let tools = installation.join("VC").join("Tools").join("MSVC");
-        for tool in dirs_under(&tools).unwrap_or_default() {
-            if tool
-                .join("bin")
-                .join("Hostx64")
-                .join("x64")
-                .join("link.exe")
-                .exists()
-            {
-                candidates.push(tool);
+    for vs_root in roots {
+        let mut installations = dirs_under(&vs_root).unwrap_or_default();
+        for installation in installations.clone() {
+            installations.extend(dirs_under(&installation).unwrap_or_default());
+        }
+        for installation in installations {
+            let tools = installation.join("VC").join("Tools").join("MSVC");
+            for tool in dirs_under(&tools).unwrap_or_default() {
+                if tool
+                    .join("bin")
+                    .join("Hostx64")
+                    .join("x64")
+                    .join("link.exe")
+                    .exists()
+                {
+                    candidates.push(tool);
+                }
             }
         }
     }
@@ -438,14 +481,20 @@ fn find_vc_tools() -> Result<PathBuf> {
 }
 
 fn find_windows_sdk() -> Option<(PathBuf, String)> {
-    let program_files =
-        env::var("ProgramFiles(x86)").unwrap_or_else(|_| "C:\\Program Files (x86)".to_string());
-    let sdk = Path::new(&program_files).join("Windows Kits").join("10");
-    let mut versions = dirs_under(&sdk.join("Include")).unwrap_or_default();
-    versions.sort();
-    let newest = versions.pop()?;
-    let version = newest.file_name()?.to_str()?.to_string();
-    Some((sdk, version))
+    for var in ["ProgramFiles(x86)", "ProgramFiles"] {
+        let Ok(base) = env::var(var) else {
+            continue;
+        };
+        let sdk = Path::new(&base).join("Windows Kits").join("10");
+        let mut versions = dirs_under(&sdk.join("Include")).unwrap_or_default();
+        versions.sort();
+        if let Some(newest) = versions.pop()
+            && let Some(version) = newest.file_name().and_then(|n| n.to_str())
+        {
+            return Some((sdk, version.to_string()));
+        }
+    }
+    None
 }
 
 fn prepend_path(envs: &mut Vec<(String, String)>, additions: &[PathBuf]) {

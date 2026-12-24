@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Renders `readme-banner.png`, `logo-banner.png`, and `social-preview.png`.
+/// Renders `readme-banner.png`, `logo-banner.png`, `social-preview.png`, and `motion-banner.png`.
 pub fn render_banners(root: &Path) -> Result<()> {
     let browser = find_browser().context("no Chrome or Edge executable found for banners")?;
     let out = root.join("assets").join("brand").join("rendered");
@@ -41,6 +41,25 @@ pub fn render_banners(root: &Path) -> Result<()> {
         fs::write(&html_path, html)?;
         capture(&browser, &html_path, &png_path, w, h)?;
         println!("banner {name}: OK ({w}x{h} -> {})", png_path.display());
+    }
+
+    // Build motion-banner.png only if the real iris-wipe frame captures exist.
+    let motion_tmp = root.join("target").join("motion-tmp");
+    let all_frames_exist = [0, 60, 120, 240, 420, 700]
+        .iter()
+        .all(|t| motion_tmp.join(format!("iris-wipe-{t}.png")).exists());
+    if all_frames_exist {
+        let motion_html = build_motion_banner(&font_css, &motion_tmp);
+        let html_path = tmp.join("motion-banner.html");
+        let png_path = out.join("motion-banner.png");
+        fs::write(&html_path, motion_html)?;
+        capture(&browser, &html_path, &png_path, 1280, 560)?;
+        println!(
+            "banner motion-banner: OK (1280x560 -> {})",
+            png_path.display()
+        );
+    } else {
+        println!("banner motion-banner: skipped (run `cargo xtask motion-film` first)");
     }
     Ok(())
 }
@@ -208,6 +227,89 @@ html,body{{width:1280px;height:640px;overflow:hidden;background:#0E0E0D;color:#F
     </div>\
   </div>\
   <div class=\"r\">{eye}<span class=\"corner\">SQ-01 / NO NETWORK</span></div>\
+</div>\
+</body></html>"
+    )
+}
+
+fn build_motion_banner(font_css: &str, motion_tmp: &Path) -> String {
+    let dir = motion_tmp.to_string_lossy().replace('\\', "/");
+    let meta: [(u32, &str, &str); 6] = [
+        (0, "REST", "MEASURE FIELD"),
+        (60, "IRIS EXPAND", "SCALE FROM RING"),
+        (120, "SWEEP 72%", "COVERS HEADLINE"),
+        (240, "FULL COVER", "SWAP UNDER IRIS"),
+        (420, "REVEAL SEAL", "WORDS RISE IN"),
+        (700, "SETTLED", "DETENT LOCKED"),
+    ];
+    let mut cards = String::new();
+    for (idx, (t, tag, sub)) in meta.iter().enumerate() {
+        let accent = if *t < 240 { "#FF4B1F" } else { "#5C73FF" };
+        let num = format!("{t:03}");
+        let step = format!("0{}", idx + 1);
+        let _ = write!(
+            cards,
+            "<div class=\"card\">\
+  <div class=\"card-head\">\
+    <span class=\"step\">{step}</span>\
+    <span class=\"ts\" style=\"color:{accent}\">{num}<small>ms</small></span>\
+  </div>\
+  <div class=\"viewport\">\
+    <img src=\"file:///{dir}/iris-wipe-{t}.png\" alt=\"iris-wipe {num}ms\" />\
+  </div>\
+  <div class=\"card-foot\">\
+    <span class=\"tag\">{tag}</span>\
+    <span class=\"sub\">{sub}</span>\
+  </div>\
+</div>"
+        );
+    }
+    format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><style>\
+{font_css}\
+*{{box-sizing:border-box;margin:0;padding:0;}}\
+html,body{{width:1280px;height:560px;overflow:hidden;background:#0E0E0D;color:#F2EEE6;font-family:'Bricolage Grotesque',sans-serif;}}\
+.shell{{width:1280px;height:560px;border:3px solid #F2EEE6;display:flex;flex-direction:column;background:#0E0E0D;overflow:hidden;}}\
+.header{{display:grid;grid-template-columns:1fr auto;align-items:center;padding:16px 28px 12px 28px;border-bottom:2px solid #2A2927;gap:16px;flex-shrink:0;}}\
+.title-row{{display:flex;align-items:baseline;gap:18px;}}\
+.title{{font-size:36px;font-weight:800;line-height:0.95;letter-spacing:-0.03em;font-variation-settings:'opsz' 72,'wdth' 90,'wght' 800;}}\
+.subtitle{{font-family:'Martian Mono',monospace;font-size:11.5px;font-weight:700;letter-spacing:0.06em;color:#E4DFD3;}}\
+.route-pill{{display:inline-flex;align-items:center;gap:10px;border:2px solid #F2EEE6;padding:6px 14px;border-radius:9999px;font-family:'Martian Mono',monospace;font-size:11px;font-weight:800;letter-spacing:0.06em;}}\
+.sw{{width:12px;height:12px;display:inline-block;}}\
+.sw-m{{background:#FF4B1F;}}.sw-s{{background:#1F3BFF;}}\
+.strip{{display:grid;grid-template-columns:repeat(6, 1fr);gap:14px;padding:14px 28px;flex:1;min-height:0;align-items:stretch;}}\
+.card{{display:flex;flex-direction:column;border:2px solid #2A2927;background:#141413;overflow:hidden;min-height:0;}}\
+.card-head{{display:flex;justify-content:space-between;align-items:baseline;padding:6px 10px;border-bottom:2px solid #2A2927;background:#0E0E0D;flex-shrink:0;}}\
+.step{{font-family:'Martian Mono',monospace;font-size:10px;font-weight:700;color:#E4DFD3;opacity:0.75;}}\
+.ts{{font-family:'Doto',monospace;font-size:20px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}}\
+.ts small{{font-family:'Martian Mono',monospace;font-size:9px;margin-left:1px;color:#E4DFD3;font-weight:700;}}\
+.viewport{{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#0E0E0D;padding:8px;overflow:hidden;}}\
+.viewport img{{height:100%;max-height:336px;width:auto;display:block;border:2px solid #2A2927;}}\
+.card-foot{{display:flex;flex-direction:column;gap:2px;padding:6px 10px;border-top:2px solid #2A2927;background:#0E0E0D;flex-shrink:0;}}\
+.tag{{font-family:'Martian Mono',monospace;font-size:10px;font-weight:800;letter-spacing:0.05em;color:#F2EEE6;}}\
+.sub{{font-family:'Martian Mono',monospace;font-size:8.5px;font-weight:600;letter-spacing:0.04em;color:#E4DFD3;opacity:0.78;}}\
+.progress{{height:6px;display:grid;grid-template-columns:1fr 1fr;border-top:2px solid #2A2927;flex-shrink:0;}}\
+.p-m{{background:#FF4B1F;}}.p-s{{background:#1F3BFF;}}\
+.footer{{display:flex;justify-content:space-between;align-items:center;padding:10px 28px;font-family:'Martian Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:0.06em;color:#E4DFD3;background:#0E0E0D;border-top:2px solid #2A2927;flex-shrink:0;}}\
+.ok{{color:#BFF3D2;}}\
+</style></head><body>\
+<div class=\"shell\">\
+  <div class=\"header\">\
+    <div class=\"title-row\">\
+      <span class=\"title\">Iris Wipe</span>\
+      <span class=\"subtitle\">TRANSITION FILMSTRIP · COMPOSITOR-ONLY · REAL CHROMIUM FRAMES</span>\
+    </div>\
+    <div class=\"route-pill\">\
+      <span class=\"sw sw-m\"></span>MEASURE<span style=\"opacity:.6\">→</span><span class=\"sw sw-s\"></span>SEAL\
+    </div>\
+  </div>\
+  <div class=\"strip\">{cards}</div>\
+  <div class=\"progress\"><div class=\"p-m\"></div><div class=\"p-s\"></div></div>\
+  <div class=\"footer\">\
+    <span>--dur-scene: 420ms &nbsp;·&nbsp; --ease-out: cubic-bezier(.16,1,.3,1)</span>\
+    <span>BLUE CIRCLE = .iris-wipe (transform: scale 0 → 1.05)</span>\
+    <span class=\"ok\">TRANSFORM + OPACITY ONLY</span>\
+  </div>\
 </div>\
 </body></html>"
     )

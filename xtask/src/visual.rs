@@ -130,7 +130,7 @@ pub fn motion_film(root: &Path) -> Result<()> {
 
     for (name, route, eye, iris_active) in cases {
         let mut frames: Vec<RgbaImage> = Vec::with_capacity(FILM_TIMES_MS.len());
-        let base_html = render_page(&ViewModel {
+        let outgoing_html = render_page(&ViewModel {
             theme: Theme::Daylight,
             route,
             eye_state: eye,
@@ -141,24 +141,49 @@ pub fn motion_film(root: &Path) -> Result<()> {
             iris_active,
             css_href: css_url.clone(),
         });
+        let incoming_seal_html = if name == "iris-wipe" {
+            Some(render_page(&ViewModel {
+                theme: Theme::Daylight,
+                route: Route::Seal,
+                eye_state: EyeState::SealSlam,
+                score: 42,
+                finding_count: 3,
+                build_hash: "beta-local".to_string(),
+                sbom_count: 177,
+                iris_active: false,
+                css_href: css_url.clone(),
+            }))
+        } else {
+            None
+        };
         for t in FILM_TIMES_MS {
-            // xtask-only time-freeze stylesheet (no JS injected into app source).
-            let freeze = format!(
-                "<style>html,body{{width:360px !important;max-width:360px !important;overflow-x:hidden !important;}}*,*::before,*::after{{animation-delay:-{t}ms !important;animation-play-state:paused !important;}}</style></head>"
-            );
-            let html = base_html.replace("</head>", &freeze);
+            // For iris-wipe, frames 0..=240ms show the outgoing MEASURE route
+            // with the Klein blue iris expanding from the Lens Ring center;
+            // frames 420ms & 700ms swap to the incoming SEAL route so the
+            // filmstrip depicts the real MEASURE -> SEAL transition accurately.
+            let (html_src, delay_override) = if name == "iris-wipe" && t >= 420 {
+                let d = if t == 420 { 65 } else { 999 };
+                (
+                    incoming_seal_html.as_deref().unwrap_or(&outgoing_html),
+                    Some(d),
+                )
+            } else {
+                (outgoing_html.as_str(), None)
+            };
+            let freeze = motion_freeze_style(name, t, delay_override);
+            let html = html_src.replace("</head>", &freeze);
             let html_path = tmp.join(format!("{name}-{t}.html"));
             let png_path = tmp.join(format!("{name}-{t}.png"));
             fs::write(&html_path, html)?;
-            capture_html(&browser, &html_path, &png_path, 360, 640)?;
+            capture_html(&browser, &html_path, &png_path, 360, 800)?;
             let img = image::open(&png_path)
                 .with_context(|| format!("failed to load frame {}", png_path.display()))?
                 .to_rgba8();
             frames.push(imageops::resize(
                 &img,
                 180,
-                320,
-                imageops::FilterType::Triangle,
+                400,
+                imageops::FilterType::Lanczos3,
             ));
         }
 
@@ -167,7 +192,7 @@ pub fn motion_film(root: &Path) -> Result<()> {
             bail!("motion-film '{name}' failed: zero pixel change across 0..700 ms frames");
         }
         let strip_w = 180 * frames.len() as u32;
-        let mut strip = RgbaImage::new(strip_w, 320);
+        let mut strip = RgbaImage::new(strip_w, 400);
         for (idx, frame) in frames.iter().enumerate() {
             imageops::replace(&mut strip, frame, i64::from(idx as u32 * 180), 0);
         }
@@ -181,6 +206,24 @@ pub fn motion_film(root: &Path) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn motion_freeze_style(name: &str, t: u32, delay_override: Option<u32>) -> String {
+    // Keep outgoing MEASURE content settled during the iris sweep so frame 0
+    // isn't blank orange, while the iris circle animates across 0..240ms.
+    if name == "iris-wipe" && t < 420 {
+        format!(
+            "<style>html,body{{width:360px !important;max-width:360px !important;height:800px !important;overflow:hidden !important;}}\
+.scene-word,.scene-block,.breathe-once,.squint-eye .eye-lid-top{{animation-delay:-999ms !important;animation-play-state:paused !important;}}\
+.iris-wipe.is-active{{animation-delay:-{t}ms !important;animation-play-state:paused !important;}}</style></head>"
+        )
+    } else {
+        let anim_t = delay_override.unwrap_or(t);
+        format!(
+            "<style>html,body{{width:360px !important;max-width:360px !important;height:800px !important;overflow:hidden !important;}}\
+*,*::before,*::after{{animation-delay:-{anim_t}ms !important;animation-play-state:paused !important;}}</style></head>"
+        )
+    }
 }
 
 fn max_frame_delta(frames: &[RgbaImage]) -> usize {

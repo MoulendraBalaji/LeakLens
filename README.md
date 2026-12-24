@@ -36,11 +36,13 @@
   <img src="docs/evidence/screenshots/settings-daylight.png" alt="Service Panel Settings" width="196" />
 </p>
 
-### Motion Filmstrip (`iris-wipe`: 0 → 700 ms)
+### Motion Filmstrip (`iris-wipe`: MEASURE → SEAL, 0 → 700 ms)
 
 <p align="center">
-  <img src="docs/evidence/motion/iris-wipe-filmstrip.png" alt="Iris wipe motion filmstrip" width="100%" />
+  <img src="assets/brand/rendered/motion-banner.png" alt="Iris wipe motion filmstrip — MEASURE orange to SEAL blue" width="100%" />
 </p>
+
+> The Klein blue (`#1F3BFF`) expanding circle at `060ms`–`240ms` is the **`.iris-wipe` pillar transition** (`transform: scale(0 → 1.05)` rising from the Lens Ring center) that carries the user from the **MEASURE** orange field into the **SEAL** blue field. Raw individual strips live under [`docs/evidence/motion/`](docs/evidence/motion/).
 
 ## Workspace Crates
 
