@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build/publish (e.g. v0.1.0-beta.3)"
+        description: "Release tag to build/publish (e.g. v0.1.0-beta.4)"
         required: false
-        default: "v0.1.0-beta.3"
+        default: "v0.1.0-beta.4"
 
 permissions:
   contents: read
@@ -52,14 +52,23 @@ jobs:
         with:
           gradle-version: 8.11.1
 
-      - name: Compile Rust FFI for Android ABIs (release)
+      - name: Compile Rust FFI staticlibs for Android ABIs (release)
         run: |
           cargo ndk \
             -t arm64-v8a \
             -t armeabi-v7a \
             -t x86_64 \
-            -o android/app/src/main/jniLibs \
             build -p leaklens-ffi --release
+          for pair in \
+            "aarch64-linux-android:arm64-v8a" \
+            "armv7-linux-androideabi:armeabi-v7a" \
+            "x86_64-linux-android:x86_64"; do
+            TRIPLE="${pair%%:*}"
+            ABI="${pair##*:}"
+            mkdir -p "android/app/src/main/rustLibs/$ABI"
+            cp "target/$TRIPLE/release/libleaklens_ffi.a" "android/app/src/main/rustLibs/$ABI/libleaklens_ffi.a"
+          done
+          ls -lh android/app/src/main/rustLibs/*/*.a
 
       - name: Decode optional Android release keystore
         env:
@@ -80,18 +89,46 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           LEAKLENS_VERSION_NAME: ${{ inputs.tag || github.ref_name }}
+          LEAKLENS_VERSION_CODE: "4"
         run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
 
-      - name: Air-gap gate — assert no INTERNET permission in APK
+      - name: Air-gap, ELF DT_NEEDED, 16KB alignment, and signature verification
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
-          AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
-          PERMS=$("$AAPT2" dump permissions "$APK")
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+
+          PERMS=$("$BT/aapt2" dump permissions "$APK")
           echo "$PERMS"
           if echo "$PERMS" | grep -qE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)"; then
             echo "::error::Merged APK contains a forbidden network permission!"
             exit 1
           fi
+
+          rm -rf /tmp/apk-check && mkdir -p /tmp/apk-check
+          unzip -q "$APK" -d /tmp/apk-check
+          SO_COUNT=0
+          for SO in $(find /tmp/apk-check/lib -name '*.so' | sort); do
+            SO_COUNT=$((SO_COUNT + 1))
+            echo "=== $SO ==="
+            NEEDED=$("$READELF" -d "$SO" | grep '(NEEDED)' || true)
+            echo "$NEEDED"
+            if echo "$NEEDED" | grep -q '/'; then
+              echo "::error::Absolute/relative path baked into DT_NEEDED of $SO!"
+              exit 1
+            fi
+            BAD=$(echo "$NEEDED" | sed -n 's/.*\[\(.*\)\].*/\1/p' | grep -vE '^(libc\.so|libm\.so|libdl\.so|liblog\.so|libandroid\.so)$' || true)
+            if [ -n "$BAD" ]; then
+              echo "::error::Unexpected non-system DT_NEEDED in $SO: $BAD"
+              exit 1
+            fi
+            "$READELF" -l "$SO" | grep 'LOAD'
+          done
+          test "$SO_COUNT" -eq 3 || { echo "::error::Expected 3 ABI .so files, got $SO_COUNT"; exit 1; }
+
+          "$BT/zipalign" -c -P 16 4 "$APK"
+          "$BT/apksigner" verify "$APK"
+
           mkdir -p dist-android
           cp "$APK" "dist-android/leaklens-universal-${SIGN_LABEL}.apk"
           cp "android/app/build/outputs/bundle/release/app-release.aab" "dist-android/leaklens-app-${SIGN_LABEL}.aab"

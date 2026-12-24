@@ -1,42 +1,70 @@
 #include <jni.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "leaklens.h"
 
-/* Thin JNI trampoline forwarding straight to crates/leaklens-ffi (zero app logic). */
+/* Thin JNI trampoline forwarding straight to statically-linked crates/leaklens-ffi.
+ * Uses raw UTF-8 byte arrays instead of NewStringUTF/GetStringUTFChars so 4-byte
+ * Unicode (e.g. emoji in shared text) can never trigger ART Modified-UTF-8 aborts.
+ */
 
-static jstring take_and_free(JNIEnv *env, char *rust_str) {
+static jbyteArray bytes_and_free(JNIEnv *env, char *rust_str) {
     if (rust_str == NULL) {
-        return (*env)->NewStringUTF(env, "");
+        return (*env)->NewByteArray(env, 0);
     }
-    jstring out = (*env)->NewStringUTF(env, rust_str);
+    size_t len = strlen(rust_str);
+    jbyteArray out = (*env)->NewByteArray(env, (jsize)len);
+    if (out != NULL && len > 0) {
+        (*env)->SetByteArrayRegion(env, out, 0, (jsize)len, (const jbyte *)rust_str);
+    }
     leaklens_free_string(rust_str);
     return out;
 }
 
-JNIEXPORT jstring JNICALL
-Java_com_leaklens_app_MainActivity_nativeVersion(JNIEnv *env, jobject thiz) {
-    (void)thiz;
-    return take_and_free(env, leaklens_version());
+static char *dup_jbytes_cstr(JNIEnv *env, jbyteArray arr) {
+    if (arr == NULL) {
+        return NULL;
+    }
+    jsize len = (*env)->GetArrayLength(env, arr);
+    if (len < 0) {
+        return NULL;
+    }
+    char *buf = (char *)malloc((size_t)len + 1);
+    if (buf == NULL) {
+        return NULL;
+    }
+    if (len > 0) {
+        (*env)->GetByteArrayRegion(env, arr, 0, len, (jbyte *)buf);
+    }
+    buf[len] = '\0';
+    return buf;
 }
 
-JNIEXPORT jstring JNICALL
+JNIEXPORT jbyteArray JNICALL
+Java_com_leaklens_app_MainActivity_nativeVersion(JNIEnv *env, jobject thiz) {
+    (void)thiz;
+    return bytes_and_free(env, leaklens_version());
+}
+
+JNIEXPORT jbyteArray JNICALL
 Java_com_leaklens_app_MainActivity_nativeRenderRoute(
     JNIEnv *env,
     jobject thiz,
-    jstring route_id,
-    jstring theme,
+    jbyteArray route_id,
+    jbyteArray theme,
     jint score,
     jint finding_count,
-    jstring build_hash,
+    jbyteArray build_hash,
     jint sbom_count,
     jboolean iris_active,
-    jstring css_href
+    jbyteArray css_href
 ) {
     (void)thiz;
-    const char *c_route = route_id ? (*env)->GetStringUTFChars(env, route_id, NULL) : NULL;
-    const char *c_theme = theme ? (*env)->GetStringUTFChars(env, theme, NULL) : NULL;
-    const char *c_hash = build_hash ? (*env)->GetStringUTFChars(env, build_hash, NULL) : NULL;
-    const char *c_css = css_href ? (*env)->GetStringUTFChars(env, css_href, NULL) : NULL;
+    char *c_route = dup_jbytes_cstr(env, route_id);
+    char *c_theme = dup_jbytes_cstr(env, theme);
+    char *c_hash = dup_jbytes_cstr(env, build_hash);
+    char *c_css = dup_jbytes_cstr(env, css_href);
 
     char *html = leaklens_render_route(
         c_route,
@@ -49,27 +77,27 @@ Java_com_leaklens_app_MainActivity_nativeRenderRoute(
         c_css
     );
 
-    if (c_route) (*env)->ReleaseStringUTFChars(env, route_id, c_route);
-    if (c_theme) (*env)->ReleaseStringUTFChars(env, theme, c_theme);
-    if (c_hash) (*env)->ReleaseStringUTFChars(env, build_hash, c_hash);
-    if (c_css) (*env)->ReleaseStringUTFChars(env, css_href, c_css);
-    return take_and_free(env, html);
+    free(c_route);
+    free(c_theme);
+    free(c_hash);
+    free(c_css);
+    return bytes_and_free(env, html);
 }
 
-JNIEXPORT jstring JNICALL
-Java_com_leaklens_app_MainActivity_nativeScanText(JNIEnv *env, jobject thiz, jstring input) {
+JNIEXPORT jbyteArray JNICALL
+Java_com_leaklens_app_MainActivity_nativeScanText(JNIEnv *env, jobject thiz, jbyteArray input) {
     (void)thiz;
-    const char *c_in = input ? (*env)->GetStringUTFChars(env, input, NULL) : NULL;
+    char *c_in = dup_jbytes_cstr(env, input);
     char *json = leaklens_scan_text(c_in);
-    if (c_in) (*env)->ReleaseStringUTFChars(env, input, c_in);
-    return take_and_free(env, json);
+    free(c_in);
+    return bytes_and_free(env, json);
 }
 
-JNIEXPORT jstring JNICALL
-Java_com_leaklens_app_MainActivity_nativeRedactText(JNIEnv *env, jobject thiz, jstring input) {
+JNIEXPORT jbyteArray JNICALL
+Java_com_leaklens_app_MainActivity_nativeRedactText(JNIEnv *env, jobject thiz, jbyteArray input) {
     (void)thiz;
-    const char *c_in = input ? (*env)->GetStringUTFChars(env, input, NULL) : NULL;
+    char *c_in = dup_jbytes_cstr(env, input);
     char *redacted = leaklens_redact_text(c_in);
-    if (c_in) (*env)->ReleaseStringUTFChars(env, input, c_in);
-    return take_and_free(env, redacted);
+    free(c_in);
+    return bytes_and_free(env, redacted);
 }
