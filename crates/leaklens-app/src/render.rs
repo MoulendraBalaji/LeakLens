@@ -162,16 +162,21 @@ fn render_lens_ring(ring: LensRingState) -> String {
         );
     }
     let primary = ring.selected.primary_action();
+    let core_href = match ring.selected {
+        Pillar::Measure => "app://action/look",
+        Pillar::Seal => "app://action/seal-it",
+        Pillar::Prove => "app://action/device-check",
+    };
     format!(
         "<nav class=\"lens-ring-wrap\" data-detent=\"{detent}\" role=\"radiogroup\" aria-label=\"Pillar selector\" aria-valuetext=\"{vt}\">\
 <svg class=\"lens-ring-dial\" viewBox=\"0 0 280 280\" aria-hidden=\"true\">\
 <circle cx=\"140\" cy=\"140\" r=\"132\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/>\
 <circle cx=\"140\" cy=\"140\" r=\"102\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/>\
 {notches}</svg>\
-<button type=\"button\" class=\"ring-label ring-label-measure\" role=\"radio\" aria-checked=\"{m_chk}\">MEASURE</button>\
-<button type=\"button\" class=\"ring-label ring-label-seal\" role=\"radio\" aria-checked=\"{s_chk}\">SEAL</button>\
-<button type=\"button\" class=\"ring-label ring-label-prove\" role=\"radio\" aria-checked=\"{p_chk}\">PROVE</button>\
-<button type=\"button\" class=\"btn-ring-core breathe-once\" aria-label=\"{primary}\">{primary}</button>\
+<a class=\"ring-label ring-label-measure\" href=\"app://route/measure\" role=\"radio\" aria-checked=\"{m_chk}\">MEASURE</a>\
+<a class=\"ring-label ring-label-seal\" href=\"app://route/seal\" role=\"radio\" aria-checked=\"{s_chk}\">SEAL</a>\
+<a class=\"ring-label ring-label-prove\" href=\"app://route/prove\" role=\"radio\" aria-checked=\"{p_chk}\">PROVE</a>\
+<a class=\"btn-ring-core breathe-once\" href=\"{core_href}\" aria-label=\"{primary}\">{primary}</a>\
 </nav>",
         detent = ring.selected.as_attr(),
         vt = ring.aria_valuetext(),
@@ -184,8 +189,12 @@ fn render_lens_ring(ring: LensRingState) -> String {
 fn render_topbar(label: &str, badge: &str) -> String {
     format!(
         "<header class=\"topbar\">\
-<span class=\"brand-mark\">LeakLens / {label}</span>\
+<a class=\"brand-mark\" href=\"app://route/measure\">LeakLens / {label}</a>\
+<span class=\"topbar-actions\">\
+<a class=\"icon-pill\" href=\"app://action/toggle-theme\" aria-label=\"Toggle theme\">THEME</a>\
+<a class=\"icon-pill\" href=\"app://route/settings\" aria-label=\"Open settings\">SET</a>\
 <span class=\"status-badge\">{badge}</span>\
+</span>\
 </header>",
         label = escape_html(label),
         badge = escape_html(badge),
@@ -198,7 +207,7 @@ fn render_boot(vm: &ViewModel) -> String {
 {eye}\
 <h1 class=\"headline-hero\">LeakLens</h1>\
 <p class=\"mono\">Measure what you expose.</p>\
-<button type=\"button\" class=\"btn-pill\">Skip</button>\
+<a class=\"btn-pill\" href=\"app://route/measure\">Skip</a>\
 </section>",
         eye = render_eye(vm.eye_state, false),
     )
@@ -214,7 +223,7 @@ fn render_first_run(_vm: &ViewModel) -> String {
 </section>\
 <section class=\"control-band\">\
 {eye}\
-<button type=\"button\" class=\"btn-primary\">Hold to squint</button>\
+<a class=\"btn-primary\" href=\"app://route/measure\">Hold to squint</a>\
 </section>",
         top = render_topbar("INTRO", "BETA"),
         words = render_words(voice::FIRST_RUN_BEAT_1),
@@ -240,10 +249,10 @@ fn render_measure(vm: &ViewModel, ring: LensRingState) -> String {
 <section class=\"control-band\">\
 {eye}\
 <div class=\"pill-row scene-block stagger-3\">\
-<button type=\"button\" class=\"btn-pill\">Paste</button>\
-<button type=\"button\" class=\"btn-pill\">Photo</button>\
-<button type=\"button\" class=\"btn-pill\">File</button>\
-<button type=\"button\" class=\"btn-pill\">Diff</button>\
+<a class=\"btn-pill\" href=\"app://action/paste\">Paste</a>\
+<a class=\"btn-pill\" href=\"app://action/photo\">Photo</a>\
+<a class=\"btn-pill\" href=\"app://action/file\">File</a>\
+<a class=\"btn-pill\" href=\"app://action/diff\">Diff</a>\
 </div>\
 {ring}\
 </section>",
@@ -274,9 +283,9 @@ fn render_live_lens(vm: &ViewModel) -> String {
 <section class=\"control-band\">\
 {eye}\
 <div class=\"pill-row\">\
-<button type=\"button\" class=\"btn-pill\">Capture</button>\
-<button type=\"button\" class=\"btn-pill\">Manual bar</button>\
-<button type=\"button\" class=\"btn-pill\">Triage ({count})</button>\
+<a class=\"btn-pill\" href=\"app://action/paste\">Scan text</a>\
+<a class=\"btn-pill\" href=\"app://route/seal\">Manual bar</a>\
+<a class=\"btn-pill\" href=\"app://route/triage\">Triage ({count})</a>\
 </div>\
 </section>",
         top = render_topbar("LIVE LENS", "BETA"),
@@ -303,12 +312,12 @@ fn render_triage(_vm: &ViewModel) -> String {
 </section>\
 <section class=\"control-band\">\
 <div class=\"pill-row\">\
-<button type=\"button\" class=\"btn-square\">Seal</button>\
-<button type=\"button\" class=\"btn-pill\">It's fine</button>\
-<button type=\"button\" class=\"btn-pill\">Why flagged</button>\
-<button type=\"button\" class=\"btn-pill\">Skip</button>\
+<a class=\"btn-square\" href=\"app://action/triage-seal\">Seal</a>\
+<a class=\"btn-pill\" href=\"app://action/triage-allow\">It's fine</a>\
+<a class=\"btn-pill\" href=\"app://action/triage-why\">Why flagged</a>\
+<a class=\"btn-pill\" href=\"app://action/triage-skip\">Skip</a>\
 </div>\
-<button type=\"button\" class=\"btn-pill\">Undo (5s)</button>\
+<a class=\"btn-pill\" href=\"app://action/triage-undo\">Undo (5s)</a>\
 </section>",
         top = render_topbar("TRIAGE", "BETA"),
         words = render_words("One by one."),
@@ -329,9 +338,9 @@ fn render_seal(_vm: &ViewModel, ring: LensRingState) -> String {
 <section class=\"control-band\">\
 {eye}\
 <div class=\"pill-row\">\
-<button type=\"button\" class=\"btn-pill\">Add bar</button>\
-<button type=\"button\" class=\"btn-pill\">Resize</button>\
-<button type=\"button\" class=\"btn-pill\">Verify chars</button>\
+<a class=\"btn-pill\" href=\"app://action/paste\">Scan text</a>\
+<a class=\"btn-pill\" href=\"app://action/redact-copy\">Copy sealed</a>\
+<a class=\"btn-pill\" href=\"app://route/receipt\">Receipt</a>\
 </div>\
 {ring}\
 </section>",
@@ -391,7 +400,7 @@ fn render_receipt(vm: &ViewModel) -> String {
 </div>\
 </section>\
 <section class=\"control-band\">\
-<button type=\"button\" class=\"btn-primary\">Share receipt</button>\
+<a class=\"btn-primary\" href=\"app://action/share-receipt\">Share receipt</a>\
 </section>",
         top = render_topbar("RECEIPT", "BEST-EFFORT"),
         label = voice::BEST_EFFORT_LABEL,
@@ -418,9 +427,9 @@ fn render_prove(vm: &ViewModel, ring: LensRingState) -> String {
 <section class=\"control-band\">\
 {eye}\
 <div class=\"pill-row\">\
-<button type=\"button\" class=\"btn-pill\">Device Check</button>\
-<button type=\"button\" class=\"btn-pill\">Airplane Test</button>\
-<button type=\"button\" class=\"btn-pill\">Runbooks</button>\
+<a class=\"btn-pill\" href=\"app://action/device-check\">Device Check</a>\
+<a class=\"btn-pill\" href=\"app://action/airplane-test\">Airplane Test</a>\
+<a class=\"btn-pill\" href=\"app://action/runbooks\">Runbooks</a>\
 </div>\
 {ring}\
 </section>",
@@ -448,7 +457,7 @@ fn render_vault(_vm: &ViewModel) -> String {
 </section>\
 <section class=\"control-band\">\
 {eye}\
-<button type=\"button\" class=\"btn-primary\">Register fingerprint</button>\
+<a class=\"btn-primary\" href=\"app://action/vault-register\">Register fingerprint</a>\
 </section>",
         top = render_topbar("VAULT", "KEYED HASH"),
         words = render_words("Known secrets."),
@@ -469,10 +478,13 @@ fn render_settings(_vm: &ViewModel) -> String {
 {top}\
 <h1 class=\"headline-hero\">{words}</h1>\
 <div class=\"pill-row\" style=\"margin-top:16px;flex-direction:column\">\
-<button type=\"button\" class=\"toggle-btn\" role=\"switch\" aria-checked=\"true\"><span>Reduced motion</span><span class=\"toggle-track\" aria-hidden=\"true\"><span class=\"toggle-thumb\"></span></span></button>\
-<button type=\"button\" class=\"toggle-btn\" role=\"switch\" aria-checked=\"false\"><span>Local sound (off)</span><span class=\"toggle-track\" aria-hidden=\"true\"><span class=\"toggle-thumb\"></span></span></button>\
-<button type=\"button\" class=\"toggle-btn\" role=\"switch\" aria-checked=\"false\"><span>PII pack (off)</span><span class=\"toggle-track\" aria-hidden=\"true\"><span class=\"toggle-thumb\"></span></span></button>\
-<button type=\"button\" class=\"toggle-btn\" role=\"switch\" aria-checked=\"false\"><span>Masked history (off)</span><span class=\"toggle-track\" aria-hidden=\"true\"><span class=\"toggle-thumb\"></span></span></button>\
+<a class=\"toggle-btn\" href=\"app://action/toggle-theme\" role=\"switch\" aria-checked=\"true\"><span>Theme (Daylight / Night)</span><span class=\"toggle-track\" aria-hidden=\"true\"><span class=\"toggle-thumb\"></span></span></a>\
+<a class=\"toggle-btn\" href=\"app://action/toggle-motion\" role=\"switch\" aria-checked=\"true\"><span>Reduced motion</span><span class=\"toggle-track\" aria-hidden=\"true\"><span class=\"toggle-thumb\"></span></span></a>\
+<a class=\"toggle-btn\" href=\"app://action/toggle-sound\" role=\"switch\" aria-checked=\"false\"><span>Local sound (off)</span><span class=\"toggle-track\" aria-hidden=\"true\"><span class=\"toggle-thumb\"></span></span></a>\
+<a class=\"toggle-btn\" href=\"app://action/toggle-pii\" role=\"switch\" aria-checked=\"false\"><span>PII pack (off)</span><span class=\"toggle-track\" aria-hidden=\"true\"><span class=\"toggle-thumb\"></span></span></a>\
+<a class=\"toggle-btn\" href=\"app://action/toggle-history\" role=\"switch\" aria-checked=\"false\"><span>Masked history (off)</span><span class=\"toggle-track\" aria-hidden=\"true\"><span class=\"toggle-thumb\"></span></span></a>\
+<a class=\"btn-pill\" href=\"app://route/vault\">Open Vault</a>\
+<a class=\"btn-pill\" href=\"app://route/gallery\">Squint Gallery</a>\
 </div>\
 </section>",
         top = render_topbar("SETTINGS", "OFFLINE"),

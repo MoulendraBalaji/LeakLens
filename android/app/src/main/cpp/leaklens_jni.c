@@ -85,6 +85,42 @@ Java_com_leaklens_app_MainActivity_nativeRenderRoute(
 }
 
 JNIEXPORT jbyteArray JNICALL
+Java_com_leaklens_app_MainActivity_nativeRenderPanel(
+    JNIEnv *env,
+    jobject thiz,
+    jbyteArray pillar,
+    jbyteArray theme,
+    jbyteArray nav_label,
+    jbyteArray badge,
+    jbyteArray headline,
+    jbyteArray body_text,
+    jbyteArray actions_pipe,
+    jbyteArray css_href
+) {
+    (void)thiz;
+    char *c_p = dup_jbytes_cstr(env, pillar);
+    char *c_t = dup_jbytes_cstr(env, theme);
+    char *c_n = dup_jbytes_cstr(env, nav_label);
+    char *c_b = dup_jbytes_cstr(env, badge);
+    char *c_h = dup_jbytes_cstr(env, headline);
+    char *c_body = dup_jbytes_cstr(env, body_text);
+    char *c_act = dup_jbytes_cstr(env, actions_pipe);
+    char *c_css = dup_jbytes_cstr(env, css_href);
+
+    char *html = leaklens_render_panel(c_p, c_t, c_n, c_b, c_h, c_body, c_act, c_css);
+
+    free(c_p);
+    free(c_t);
+    free(c_n);
+    free(c_b);
+    free(c_h);
+    free(c_body);
+    free(c_act);
+    free(c_css);
+    return bytes_and_free(env, html);
+}
+
+JNIEXPORT jbyteArray JNICALL
 Java_com_leaklens_app_MainActivity_nativeScanText(JNIEnv *env, jobject thiz, jbyteArray input) {
     (void)thiz;
     char *c_in = dup_jbytes_cstr(env, input);

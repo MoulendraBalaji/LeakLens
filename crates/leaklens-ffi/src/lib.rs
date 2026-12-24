@@ -240,6 +240,149 @@ pub extern "C" fn leaklens_redact_text(input: *const c_char) -> *mut c_char {
     to_c_string(&redact_text_safe(&raw))
 }
 
+fn escape_html(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Safe parameter bundle for [`render_panel_html`].
+#[derive(Debug, Clone, Copy)]
+pub struct PanelRequest<'a> {
+    /// Pillar name (`measure`, `seal`, or `prove`).
+    pub pillar: &'a str,
+    /// Theme (`daylight` or `night`).
+    pub theme: &'a str,
+    /// Topbar label.
+    pub nav_label: &'a str,
+    /// Status badge text.
+    pub badge: &'a str,
+    /// Hero headline text.
+    pub headline: &'a str,
+    /// Escaped monospace body text.
+    pub body_text: &'a str,
+    /// Semicolon-separated `Label|href` action pairs (e.g. `"Seal|app://action/seal;Back|app://route/measure"`).
+    pub actions_pipe: &'a str,
+    /// Relative path to `squint.css`.
+    pub css_href: &'a str,
+}
+
+/// Renders a dynamic strict-CSP SQUINT screen with real runtime data.
+pub fn render_panel_html(req: PanelRequest<'_>) -> String {
+    let pillar = match req.pillar {
+        "seal" => "seal",
+        "prove" => "prove",
+        _ => "measure",
+    };
+    let theme = match req.theme {
+        "night" => "night",
+        _ => "daylight",
+    };
+    let mut buttons = String::new();
+    for (idx, item) in req.actions_pipe.split(';').enumerate() {
+        let item = item.trim();
+        if item.is_empty() {
+            continue;
+        }
+        let (label, href) = item
+            .split_once('|')
+            .unwrap_or((item, "app://route/measure"));
+        let safe_href = if href.starts_with("app://") {
+            href
+        } else {
+            "app://route/measure"
+        };
+        let cls = if idx == 0 { "btn-primary" } else { "btn-pill" };
+        let _ = write!(
+            buttons,
+            "<a class=\"{cls}\" href=\"{}\">{}</a>",
+            escape_html(safe_href),
+            escape_html(label)
+        );
+    }
+    let panel_cls = if pillar == "seal" {
+        "panel panel-hero"
+    } else {
+        "panel"
+    };
+    format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n\
+<meta charset=\"utf-8\">\n\
+<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n\
+<meta http-equiv=\"Content-Security-Policy\" content=\"{csp}\">\n\
+<title>LeakLens — {title}</title>\n\
+<link rel=\"stylesheet\" href=\"{css}\">\n\
+</head>\n\
+<body data-theme=\"{theme}\" data-pillar=\"{pillar}\" data-route=\"panel\">\n\
+<main id=\"main-content\" class=\"app-shell\">\
+<section class=\"read-band\">\
+<header class=\"topbar\">\
+<a class=\"brand-mark\" href=\"app://route/measure\">LeakLens / {nav}</a>\
+<span class=\"topbar-actions\">\
+<a class=\"icon-pill\" href=\"app://action/toggle-theme\">THEME</a>\
+<a class=\"icon-pill\" href=\"app://route/settings\">SET</a>\
+<span class=\"status-badge\">{badge}</span>\
+</span>\
+</header>\
+<h1 class=\"headline-hero\">{headline}</h1>\
+<div class=\"{panel_cls}\"><div class=\"detail-pre\">{body}</div></div>\
+</section>\
+<section class=\"control-band\">\
+<div class=\"pill-row\">{buttons}</div>\
+</section>\
+</main>\n</body>\n</html>\n",
+        csp = leaklens_app::WEBVIEW_CSP,
+        title = escape_html(req.nav_label),
+        css = escape_html(req.css_href),
+        nav = escape_html(req.nav_label),
+        badge = escape_html(req.badge),
+        headline = escape_html(req.headline),
+        body = escape_html(req.body_text),
+    )
+}
+
+/// Renders a dynamic strict-CSP SQUINT screen. Free with [`leaklens_free_string`].
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn leaklens_render_panel(
+    pillar: *const c_char,
+    theme: *const c_char,
+    nav_label: *const c_char,
+    badge: *const c_char,
+    headline: *const c_char,
+    body_text: *const c_char,
+    actions_pipe: *const c_char,
+    css_href: *const c_char,
+) -> *mut c_char {
+    let pillar_s = from_c_str(pillar).unwrap_or_else(|| "measure".to_string());
+    let theme_s = from_c_str(theme).unwrap_or_else(|| "daylight".to_string());
+    let nav_s = from_c_str(nav_label).unwrap_or_else(|| "DETAIL".to_string());
+    let badge_s = from_c_str(badge).unwrap_or_else(|| "OFFLINE".to_string());
+    let headline_s = from_c_str(headline).unwrap_or_default();
+    let body = from_c_str(body_text).unwrap_or_default();
+    let actions = from_c_str(actions_pipe).unwrap_or_default();
+    let css = from_c_str(css_href).unwrap_or_else(|| "styles/squint.css".to_string());
+    to_c_string(&render_panel_html(PanelRequest {
+        pillar: &pillar_s,
+        theme: &theme_s,
+        nav_label: &nav_s,
+        badge: &badge_s,
+        headline: &headline_s,
+        body_text: &body,
+        actions_pipe: &actions,
+        css_href: &css,
+    }))
+}
+
 /// Frees a UTF-8 C string returned by any `leaklens_*` function. Safe with NULL.
 ///
 /// # Safety
@@ -297,6 +440,23 @@ mod tests {
         let redacted = redact_text_safe(&sample);
         assert!(!redacted.contains(&fake_aws));
         assert!(redacted.contains("XXXX"));
+    }
+
+    #[test]
+    fn render_panel_html_escapes_and_blocks_non_app_links() {
+        let html = render_panel_html(PanelRequest {
+            pillar: "prove",
+            theme: "daylight",
+            nav_label: "AIRPLANE",
+            badge: "OFFLINE",
+            headline: "Flip airplane mode.",
+            body_text: "<b>no xss</b>",
+            actions_pipe: "Refresh|app://action/airplane-test;Bad|https://evil.example",
+            css_href: "styles/squint.css",
+        });
+        assert!(html.contains("&lt;b&gt;no xss&lt;/b&gt;"));
+        assert!(html.contains("href=\"app://action/airplane-test\""));
+        assert!(!html.contains("evil.example"));
     }
 
     #[test]

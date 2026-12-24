@@ -38,6 +38,22 @@ char *leaklens_scan_text(const char *input);
  */
 char *leaklens_redact_text(const char *input);
 
+/**
+ * Renders a dynamic strict-CSP SQUINT screen (used by mobile shells for real scan
+ * triage cards, sealed text preview, live OS permissions, runbooks, vault, and settings).
+ * Free with leaklens_free_string.
+ */
+char *leaklens_render_panel(
+    const char *pillar,
+    const char *theme,
+    const char *nav_label,
+    const char *badge,
+    const char *headline,
+    const char *body_text,
+    const char *actions_pipe,
+    const char *css_href
+);
+
 /** Frees a UTF-8 C string returned by any leaklens_* function. Safe to call with NULL. */
 void leaklens_free_string(char *ptr);
 
