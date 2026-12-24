@@ -1,9 +1,9 @@
 # LeakLens Rust Rewrite — Final Report (`REPORT.md`)
 
 **Branch:** `rust-rewrite`
-**Date:** 2026-12-23
+**Date:** 2026-12-24
 **Gate G1 Status:** **`DEFERRED – unmeasured on device`** (NOT passed)
-**Release Status:** **Beta Pre-Release** (*OCR accuracy not yet validated on real-world photos.*)
+**Release Status:** **Beta Pre-Release (`v0.1.0-beta.6`)** (*OCR accuracy not yet validated on real-world photos.*)
 
 ## 1. Verified vs. Unverified
 
@@ -23,14 +23,20 @@
 - Dual-backend synthetic OCR benchmark (104 samples, `dev=52`, `heldout=52`, 7 variants): `paddle-rten` held-out `mono ≥ 12 px` CER **1.13%** (`baseline`) / **0.53%** (`tile`), 6.35 MB Apache-2.0
 - Redaction Proof secondary pixel-level residual check proven to catch an intentionally half-redacted box even if OCR returns 0 surviving findings
 
+- **Verified Stage 12 additions:**
+  - Embedded `paddle-rten` OCR wired into `crates/leaklens-ffi` (`leaklens_scan_rgb`, `leaklens_seal_rgb`, `leaklens_export_device_check_text`) with `OnceLock` lazy load and `#![forbid(unsafe_code)]` preserved across all 5 core crates.
+  - Zero-dependency metadata-free PNG re-encoder (`IHDR`/`IDAT`/`IEND` only) and `evaluate_redaction_proof_with_second_opinion` unit-tested in `leaklens-ocr`.
+  - Android `Camera2`/`ImageReader` live capture + photo picker OCR + metadata-free PNG export + counts-only Device Check `.txt` share/save (zero CameraX, zero ML Kit AAR, zero `INTERNET` permission).
+  - iOS `AVFoundation` + `PHPicker` + optional off-by-default Apple Vision second-opinion OCR (compile-checked on `macos-15-intel`).
+  - Release workflow reads `ANDROID_KEYSTORE_BASE64` / `IOS_P12_BASE64` / `IOS_PROVISION_PROFILE_BASE64` / `KEYCHAIN_PASSWORD` with safe `debug-signed`/`unsigned` fallbacks; Windows PowerShell guide added in `docs/SIGNING.md`.
+
 ### Unverified Here (NOT claimed as passed)
-- Physical Android / iOS device preview FPS, animation jank, mobile OCR latency/throughput, memory, and 5-minute thermal behavior (`adb devices -l` empty)
+- Physical Android / iOS device preview FPS, animation jank, mobile OCR latency/throughput, memory, and 5-minute thermal behavior (run the in-app Device Check export on Tecno Pova 5 Pro 5G / iPhone and share the `.txt` report to close Gate G1)
 - Real-world photo OCR recall (`≥ 85%` target) and multi-line screenshot over-redaction precision
 - `paddle-rten` dark-theme photo behavior (5× higher synthetic held-out CER on `dark` `0.0677` vs `light` `0.0137`)
-- Native Android APK/AAB Gradle assembly, `aapt2` merged-manifest permission scan, and Android emulator virtual-camera smoke test (`gradle` not on `PATH`)
-- macOS / iOS compile (`aarch64-apple-ios`), Vision `objc2` adapter, and `.ipa` build (requires GitHub Actions macOS runner)
-- Native Android Keystore / iOS Keychain hardware key backing (mocked via `MockKeyStore` on desktop)
+- Native Android Keystore / iOS Keychain hardware key backing (mocked via `MockKeyStore` on desktop; Android Vault currently stores SHA-256 hash prefixes in app-private `SharedPreferences`)
 - `cargo-fuzz` nightly fuzzing runs (`cargo-fuzz` not installed)
+- Proprietary Android ML Kit bundled AAR (intentionally NOT linked to preserve zero third-party Gradle dependencies; optional second-opinion hook returns honest fallback notice)
 
 ## 2. Gate G1 Closeout Checklist (Run Later on a Real Device)
 

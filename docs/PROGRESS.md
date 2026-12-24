@@ -198,6 +198,30 @@
 - Updated `.github/workflows/rust.yml` and added `.github/workflows/release.yml`
   with **real SHA-pinned GitHub Actions** queried via `gh api` and
   least-privilege `permissions:`.
+
+## Stage 12 — Close Honesty Gaps (complete; Gate G1 still DEFERRED)
+- Linked embedded `paddle-rten` (`ppocrv6-tiny`, Apache-2.0) into
+  `crates/leaklens-ffi` with `leaklens_scan_rgb`, `leaklens_seal_rgb`, and
+  `leaklens_export_device_check_text`; added zero-dependency metadata-free PNG
+  re-encoder (`IHDR`/`IDAT`/`IEND` only) and `evaluate_redaction_proof_with_second_opinion`
+  in `crates/leaklens-ocr/src/seal.rs`.
+- Wired Android platform-builtin `Camera2`/`ImageReader` live capture
+  (`LiveCameraActivity.kt`), `ACTION_OPEN_DOCUMENT` photo picker OCR,
+  metadata-free PNG save, optional off-by-default second-opinion OCR toggle
+  (honestly discloses proprietary ML Kit AAR is not bundled), and counts-only
+  Device Check `.txt` share/save. Only optional `CAMERA` permission added;
+  zero `INTERNET`/`ACCESS_NETWORK_STATE`.
+- Wired iOS `AVFoundation` live capture, `PHPickerViewController` photo OCR,
+  optional off-by-default Apple Vision `VNRecognizeTextRequest` second-opinion
+  OCR, metadata-free PNG export, and counts-only Device Check share
+  (compile-checked on GitHub Actions `macos-15-intel`).
+- Updated `.github/workflows/release.yml` to read `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`,
+  `IOS_P12_BASE64`, `IOS_P12_PASSWORD`, `IOS_PROVISION_PROFILE_BASE64`, and
+  `KEYCHAIN_PASSWORD` with safe fallbacks, and wrote `docs/SIGNING.md` (Windows
+  PowerShell `keytool` + OpenSSL CSR flow).
+- Gate G1 remains **`DEFERRED – unmeasured on device`** until real-device
+  Device Check and real-photo OCR results are supplied.
 - Added `.github/dependabot.yml` (weekly Cargo + GitHub Actions updates) and
   `docs/RELEASE.md` (checksum, CycloneDX SBOM, provenance, Android keystore,
   and iOS unsigned sideload instructions).

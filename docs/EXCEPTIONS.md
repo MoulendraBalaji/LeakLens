@@ -70,11 +70,12 @@ commit that changes a listed file. Binary assets list their byte size instead.
 | `assets\models\ppocrv6-tiny\rec.onnx` | n/a (binary; 4489813 bytes) | PP-OCRv6 Tiny recognition model (Apache-2.0); embedded and SHA-256 pinned. |
 | `assets\models\ppocrv6-tiny\dict.txt` | n/a (binary; 27156 bytes) | PP-OCRv6 Tiny character dictionary (Apache-2.0); embedded and SHA-256 pinned. |
 
-| `android\**` (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `app\build.gradle.kts`, `AndroidManifest.xml`, `data_extraction_rules.xml`, `CMakeLists.txt`, `leaklens_jni.c`, `MainActivity.kt`) | 298 | Minimal Android host shell + JNI trampoline (ADR-0014); zero app logic, zero `INTERNET`/`ACCESS_NETWORK_STATE` permission (verified by `aapt2 dump permissions` in CI). |
-| `ios\**` (`project.yml`, `Info.plist`, `LeakLens-Bridging-Header.h`, `LeakLensApp.swift`, `Contents.json`) | 194 | Minimal iOS SwiftUI/`WKWebView` host shell (ADR-0014); zero app logic, zero ATS exceptions (verified by `plutil` in CI). |
+| `android\**` (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `app\build.gradle.kts`, `AndroidManifest.xml`, `data_extraction_rules.xml`, `CMakeLists.txt`, `leaklens_jni.c`, `MainActivity.kt`, `LiveCameraActivity.kt`) | ~1,450 | Thin Android host shell using platform-builtin `Camera2`/`ImageReader` + JNI trampoline (ADR-0014); zero CameraX, zero ML Kit AAR, zero third-party deps, zero `INTERNET`/`ACCESS_NETWORK_STATE` permission (only optional `CAMERA`, verified by `aapt2 dump permissions` in CI). |
+| `ios\**` (`project.yml`, `Info.plist`, `LeakLens-Bridging-Header.h`, `LeakLensApp.swift`, `Contents.json`) | ~570 | Thin iOS SwiftUI/`WKWebView`/`AVFoundation`/`PHPicker` host shell (ADR-0014); optional Apple Vision second-opinion OCR OFF by default; zero third-party deps, zero ATS exceptions (verified by `plutil` in CI). |
 | `docs\adr\ADR-0014-native-mobile-ffi-shells.md` | 26 | ADR documenting `leaklens-ffi` and thin mobile shells. |
-| `.github\workflows\release.yml` | 185 | SHA-pinned release workflow building Android APK/AAB, iOS IPA, SBOM, checksums, and Beta pre-release. |
-| `crates\leaklens-ffi\include\leaklens.h` | 48 | Generated/maintained C-ABI header matching `leaklens-ffi` exports. |
+| `.github\workflows\release.yml` | ~300 | SHA-pinned release workflow building Android APK/AAB, iOS IPA (signed when secrets exist, else debug-signed/unsigned), SBOM, checksums, air-gap/ELF/16 KB gates, and Beta pre-release. |
+| `docs\SIGNING.md` | ~110 | Windows PowerShell keystore & OpenSSL Apple CSR signing guide. |
+| `crates\leaklens-ffi\include\leaklens.h` | ~105 | C-ABI header matching `leaklens-ffi` exports. |
 
 ## Planned exceptions (not present in Stage 1)
 

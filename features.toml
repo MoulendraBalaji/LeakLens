@@ -26,8 +26,8 @@ id = "P0.3"
 name = "Live Lens (adaptive OCR + fusion + stickers)"
 verb = "MEASURE"
 status = "beta"
-acceptance = "Unverified on device (Gate G1 DEFERRED). FrameTransform, FindingFuser, AdaptiveOcrController, and sticker UI implemented and unit-tested."
-evidence = ["docs/manual-device-test.md", "docs/emulator-smoke-test.md"]
+acceptance = "Unverified on device (Gate G1 DEFERRED). Android Camera2/ImageReader and iOS AVFoundation live capture wired in-memory to embedded paddle-rten OCR via leaklens-ffi; real-device FPS/thermal still unmeasured."
+evidence = ["docs/manual-device-test.md", "docs/emulator-smoke-test.md", "android/app/src/main/java/com/leaklens/app/LiveCameraActivity.kt", "ios/LeakLens/LeakLensApp.swift"]
 
 [[feature]]
 id = "P0.3a"
@@ -74,16 +74,16 @@ id = "P0.7"
 name = "Irreversible image redaction (opaque bars + metadata scrub)"
 verb = "SEAL"
 status = "beta"
-acceptance = "Unverified on device (Gate G1 DEFERRED). Solid opaque ink bars burned into metadata-free RGB buffers; manual bars always available."
+acceptance = "Unverified on device (Gate G1 DEFERRED). Solid opaque ink bars burned into decoded RGB8 buffers and re-encoded as fresh metadata-free PNG (IHDR/IDAT/IEND only) via leaklens_seal_rgb."
 evidence = ["crates/leaklens-ocr/src/seal.rs"]
 
 [[feature]]
 id = "P0.8"
-name = "Redaction Proof (best-effort, OCR + pixel residual check)"
+name = "Redaction Proof (best-effort, OCR + pixel residual + optional 2nd opinion)"
 verb = "PROVE"
 status = "beta"
-acceptance = "Unverified on device. Secondary pixel-level residual check proven to catch half-redacted box even if OCR returns 0 findings; labelled best-effort."
-evidence = ["crates/leaklens-ocr/src/seal.rs"]
+acceptance = "Unverified on device. Combines primary paddle-rten re-scan, pixel-level residual check, and optional off-by-default platform-native second-opinion OCR (Apple Vision on iOS; pure-Rust fallback on Android without bundled ML Kit AAR). Labelled best-effort."
+evidence = ["crates/leaklens-ocr/src/seal.rs", "crates/leaklens-ocr/src/platform.rs"]
 
 [[feature]]
 id = "P0.9"
@@ -98,8 +98,8 @@ id = "P1.10"
 name = "Airlock share target"
 verb = "SEAL"
 status = "beta"
-acceptance = "Unverified on device (Android intent host pending). Strict MIME allowlist and 256 KiB / 20 MiB limits unit-tested."
-evidence = ["crates/leaklens-app/src/seal.rs"]
+acceptance = "Unverified on device (Gate G1 DEFERRED). Android ACTION_SEND text/plain share target wired to leaklens_scan_text; MIME allowlist and 256 KiB / 20 MiB limits unit-tested."
+evidence = ["crates/leaklens-app/src/seal.rs", "android/app/src/main/java/com/leaklens/app/MainActivity.kt"]
 
 [[feature]]
 id = "P1.11"
@@ -138,8 +138,8 @@ id = "P2.15"
 name = "PROVE screen + Device Check"
 verb = "PROVE"
 status = "done"
-acceptance = "Discloses deferred Gate G1, build hash, SBOM count, OS permission contract, and 2-min Device Check evaluator."
-evidence = ["crates/leaklens-app/src/render.rs", "crates/leaklens-app/src/prove.rs"]
+acceptance = "Discloses deferred Gate G1, live OS permissions, Airplane Mode state, build hash, SBOM count, and shareable/savable counts-only Device Check .txt export."
+evidence = ["crates/leaklens-app/src/render.rs", "crates/leaklens-app/src/prove.rs", "crates/leaklens-ffi/src/lib.rs"]
 
 [[feature]]
 id = "P2.16"
