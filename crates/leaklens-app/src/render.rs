@@ -283,8 +283,8 @@ fn render_live_lens(vm: &ViewModel) -> String {
 <section class=\"control-band\">\
 {eye}\
 <div class=\"pill-row\">\
-<a class=\"btn-pill\" href=\"app://action/paste\">Scan text</a>\
-<a class=\"btn-pill\" href=\"app://route/seal\">Manual bar</a>\
+<a class=\"btn-pill\" href=\"app://action/open-camera\">Live Camera</a>\
+<a class=\"btn-pill\" href=\"app://action/photo\">Import Photo</a>\
 <a class=\"btn-pill\" href=\"app://route/triage\">Triage ({count})</a>\
 </div>\
 </section>",

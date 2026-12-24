@@ -137,3 +137,124 @@ Java_com_leaklens_app_MainActivity_nativeRedactText(JNIEnv *env, jobject thiz, j
     free(c_in);
     return bytes_and_free(env, redacted);
 }
+
+static jbyteArray run_scan_rgb(JNIEnv *env, jint width, jint height, jbyteArray rgb_bytes) {
+    if (rgb_bytes == NULL || width <= 0 || height <= 0) {
+        return bytes_and_free(env, leaklens_scan_rgb(0, 0, NULL, 0));
+    }
+    jsize len = (*env)->GetArrayLength(env, rgb_bytes);
+    jbyte *ptr = (*env)->GetByteArrayElements(env, rgb_bytes, NULL);
+    char *json = leaklens_scan_rgb((uint32_t)width, (uint32_t)height, (const uint8_t *)ptr, (uintptr_t)len);
+    if (ptr != NULL) {
+        (*env)->ReleaseByteArrayElements(env, rgb_bytes, ptr, JNI_ABORT);
+    }
+    return bytes_and_free(env, json);
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_leaklens_app_MainActivity_nativeScanRgb(
+    JNIEnv *env,
+    jobject thiz,
+    jint width,
+    jint height,
+    jbyteArray rgb_bytes
+) {
+    (void)thiz;
+    return run_scan_rgb(env, width, height, rgb_bytes);
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_leaklens_app_LiveCameraActivity_nativeScanRgb(
+    JNIEnv *env,
+    jobject thiz,
+    jint width,
+    jint height,
+    jbyteArray rgb_bytes
+) {
+    (void)thiz;
+    return run_scan_rgb(env, width, height, rgb_bytes);
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_leaklens_app_MainActivity_nativeSealRgb(
+    JNIEnv *env,
+    jobject thiz,
+    jint width,
+    jint height,
+    jbyteArray rgb_bytes,
+    jbyteArray rects_csv,
+    jint second_opinion_findings,
+    jbyteArray second_opinion_provider,
+    jbyteArray build_hash,
+    jbyteArray timestamp_utc
+) {
+    (void)thiz;
+    char *c_rects = dup_jbytes_cstr(env, rects_csv);
+    char *c_prov = dup_jbytes_cstr(env, second_opinion_provider);
+    char *c_hash = dup_jbytes_cstr(env, build_hash);
+    char *c_ts = dup_jbytes_cstr(env, timestamp_utc);
+    jsize len = rgb_bytes ? (*env)->GetArrayLength(env, rgb_bytes) : 0;
+    jbyte *ptr = rgb_bytes ? (*env)->GetByteArrayElements(env, rgb_bytes, NULL) : NULL;
+
+    char *json = leaklens_seal_rgb(
+        width > 0 ? (uint32_t)width : 0,
+        height > 0 ? (uint32_t)height : 0,
+        (const uint8_t *)ptr,
+        (uintptr_t)(len > 0 ? len : 0),
+        c_rects,
+        (int32_t)second_opinion_findings,
+        c_prov,
+        c_hash,
+        c_ts
+    );
+
+    if (ptr != NULL) {
+        (*env)->ReleaseByteArrayElements(env, rgb_bytes, ptr, JNI_ABORT);
+    }
+    free(c_rects);
+    free(c_prov);
+    free(c_hash);
+    free(c_ts);
+    return bytes_and_free(env, json);
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_leaklens_app_MainActivity_nativeExportDeviceCheckText(
+    JNIEnv *env,
+    jobject thiz,
+    jfloat preview_fps_p50,
+    jfloat preview_fps_p95,
+    jfloat jank_pct,
+    jfloat ocr_p50_ms,
+    jfloat ocr_p95_ms,
+    jboolean thermal_collapse,
+    jbyteArray device_model,
+    jbyteArray os_version,
+    jbyteArray abi,
+    jbyteArray build_hash
+) {
+    (void)thiz;
+    char *c_model = dup_jbytes_cstr(env, device_model);
+    char *c_os = dup_jbytes_cstr(env, os_version);
+    char *c_abi = dup_jbytes_cstr(env, abi);
+    char *c_hash = dup_jbytes_cstr(env, build_hash);
+
+    char *report = leaklens_export_device_check_text(
+        (float)preview_fps_p50,
+        (float)preview_fps_p95,
+        (float)jank_pct,
+        (float)ocr_p50_ms,
+        (float)ocr_p95_ms,
+        (uint8_t)(thermal_collapse ? 1 : 0),
+        c_model,
+        c_os,
+        c_abi,
+        c_hash
+    );
+
+    free(c_model);
+    free(c_os);
+    free(c_abi);
+    free(c_hash);
+    return bytes_and_free(env, report);
+}

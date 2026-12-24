@@ -1,5 +1,6 @@
 package com.leaklens.app
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -7,11 +8,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.util.Base64
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -28,6 +32,10 @@ import android.widget.TextView
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Production-structured thin Android host shell for the pure-Rust LeakLens engine
@@ -45,7 +53,13 @@ class MainActivity : Activity() {
     companion object {
         private const val VIRTUAL_HOST = "leaklens.local"
         private const val REQ_PICK_FILE = 4101
+        private const val REQ_PICK_PHOTO = 4102
+        private const val REQ_SAVE_PNG = 4103
+        private const val REQ_SAVE_REPORT = 4104
+        private const val REQ_LIVE_CAMERA = 4105
+        private const val REQ_CAMERA_PERM = 4106
         private const val MAX_SCAN_BYTES = 512 * 1024
+        private const val MAX_IMAGE_SIDE = 1024
         private const val PREFS_NAME = "leaklens_prefs"
         private var nativeLoadError: String? = null
 
@@ -91,6 +105,29 @@ class MainActivity : Activity() {
     ): ByteArray
     private external fun nativeScanText(input: ByteArray): ByteArray
     private external fun nativeRedactText(input: ByteArray): ByteArray
+    private external fun nativeScanRgb(width: Int, height: Int, rgbBytes: ByteArray): ByteArray
+    private external fun nativeSealRgb(
+        width: Int,
+        height: Int,
+        rgbBytes: ByteArray,
+        rectsCsv: ByteArray,
+        secondOpinionFindings: Int,
+        secondOpinionProvider: ByteArray,
+        buildHash: ByteArray,
+        timestampUtc: ByteArray,
+    ): ByteArray
+    private external fun nativeExportDeviceCheckText(
+        previewFpsP50: Float,
+        previewFpsP95: Float,
+        jankPct: Float,
+        ocrP50Ms: Float,
+        ocrP95Ms: Float,
+        thermalCollapse: Boolean,
+        deviceModel: ByteArray,
+        osVersion: ByteArray,
+        abi: ByteArray,
+        buildHash: ByteArray,
+    ): ByteArray
 
     private var webView: WebView? = null
     @Volatile
@@ -103,9 +140,16 @@ class MainActivity : Activity() {
     private var localSound = false
     private var piiPack = false
     private var maskedHistory = false
+    private var secondOpinionOcr = false
 
     private var activeInput: String = ""
     private var lastRedacted: String = ""
+    private var activeRgb: ByteArray? = null
+    private var activeRgbW = 0
+    private var activeRgbH = 0
+    private var activeRectsCsv = ""
+    private var lastSealedPng: ByteArray? = null
+    private var lastDeviceCheckReport: String = ""
     private var lastScore = 0
     private var lastBand = "clear"
     private var detectorVersion = "core-0.1.0"
@@ -130,6 +174,7 @@ class MainActivity : Activity() {
         localSound = prefs.getBoolean("local_sound", false)
         piiPack = prefs.getBoolean("pii_pack", false)
         maskedHistory = prefs.getBoolean("masked_history", false)
+        secondOpinionOcr = prefs.getBoolean("second_opinion_ocr", false)
 
         try {
             val view = WebView(this).apply {
@@ -198,37 +243,111 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_PICK_FILE && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
-            try {
-                val bytes = contentResolver.openInputStream(uri)?.use { stream ->
-                    val buffer = ByteArray(MAX_SCAN_BYTES)
-                    var total = 0
-                    while (total < MAX_SCAN_BYTES) {
-                        val read = stream.read(buffer, total, MAX_SCAN_BYTES - total)
-                        if (read <= 0) break
-                        total += read
+        if (resultCode != RESULT_OK) return
+        when (requestCode) {
+            REQ_PICK_FILE -> {
+                val uri = data?.data ?: return
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                        val buffer = ByteArray(MAX_SCAN_BYTES)
+                        var total = 0
+                        while (total < MAX_SCAN_BYTES) {
+                            val read = stream.read(buffer, total, MAX_SCAN_BYTES - total)
+                            if (read <= 0) break
+                            total += read
+                        }
+                        buffer.copyOf(total)
+                    } ?: ByteArray(0)
+                    runScan(bytes.decodeToString(), "FILE")
+                } catch (t: Throwable) {
+                    showPanel(
+                        pillar = "measure",
+                        nav = "FILE",
+                        badge = "ERROR",
+                        headline = "Could not read file.",
+                        body = "${t.javaClass.simpleName}: ${t.message ?: "unreadable"}",
+                        actions = "Back to Measure|app://route/measure;Paste text instead|app://action/paste",
+                    )
+                }
+            }
+            REQ_PICK_PHOTO -> {
+                val uri = data?.data ?: return
+                Thread {
+                    try {
+                        val rgbTriple = decodeImageToRgbInMemory(uri)
+                        runOnUiThread {
+                            if (rgbTriple == null) {
+                                showPanel("measure", "PHOTO", "ERROR", "Could not decode image.", "Choose a PNG, JPEG, or WebP image.", "Try again|app://action/photo;Measure|app://route/measure")
+                            } else {
+                                runImageOcr(rgbTriple.first, rgbTriple.second, rgbTriple.third, "PHOTO OCR")
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        runOnUiThread {
+                            showPanel("measure", "PHOTO", "ERROR", "Image OCR failed.", "${t.javaClass.simpleName}: ${t.message ?: "decode error"}", "Measure|app://route/measure")
+                        }
                     }
-                    buffer.copyOf(total)
-                } ?: ByteArray(0)
-                runScan(bytes.decodeToString(), "FILE")
-            } catch (t: Throwable) {
+                }.start()
+            }
+            REQ_LIVE_CAMERA -> {
+                val rgb = LiveCameraActivity.capturedRgb
+                val w = LiveCameraActivity.capturedWidth
+                val h = LiveCameraActivity.capturedHeight
+                LiveCameraActivity.capturedRgb = null
+                if (rgb != null && w > 0 && h > 0) {
+                    runImageOcr(w, h, rgb, "LIVE CAPTURE")
+                }
+            }
+            REQ_SAVE_PNG -> {
+                val uri = data?.data ?: return
+                val png = lastSealedPng ?: return
+                try {
+                    contentResolver.openOutputStream(uri)?.use { it.write(png) }
+                    showPanel("seal", "SEAL", "SAVED", "Metadata-free PNG saved.", "Chunks: IHDR, IDAT, IEND only (zero EXIF/XMP/ICC/GPS).\n\nProof label: best-effort.", "Receipt|app://route/receipt;Burn memory|app://action/burn-memory")
+                } catch (t: Throwable) {
+                    showPanel("seal", "SEAL", "ERROR", "Save failed.", "${t.javaClass.simpleName}: ${t.message ?: "write error"}", "Retry|app://action/save-png;Seal|app://route/seal")
+                }
+            }
+            REQ_SAVE_REPORT -> {
+                val uri = data?.data ?: return
+                try {
+                    contentResolver.openOutputStream(uri)?.use { it.write(lastDeviceCheckReport.encodeToByteArray()) }
+                    showPanel("prove", "DEVICE CHECK", "SAVED", "Report saved.", "Counts-only Device Check text file saved (no images, no secrets).\n\nGate G1 stays DEFERRED until reviewed.", "Share report|app://action/share-device-check;Prove|app://route/prove")
+                } catch (t: Throwable) {
+                    showPanel("prove", "DEVICE CHECK", "ERROR", "Save failed.", "${t.javaClass.simpleName}: ${t.message ?: "write error"}", "Prove|app://route/prove")
+                }
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CAMERA_PERM) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                startActivityForResult(Intent(this, LiveCameraActivity::class.java), REQ_LIVE_CAMERA)
+            } else {
                 showPanel(
                     pillar = "measure",
-                    nav = "FILE",
-                    badge = "ERROR",
-                    headline = "Could not read file.",
-                    body = "${t.javaClass.simpleName}: ${t.message ?: "unreadable"}",
-                    actions = "Back to Measure|app://route/measure;Paste text instead|app://action/paste",
+                    nav = "CAMERA",
+                    badge = "DENIED",
+                    headline = "No camera, no eyes. Your call.",
+                    body = "Camera permission was denied. You can still import photos or scan pasted text completely offline.",
+                    actions = "Import photo|app://action/photo;Scan text|app://action/paste;Back|app://route/measure",
                 )
             }
         }
     }
 
     override fun onDestroy() {
-        // Clear ephemeral raw text held in memory on teardown.
+        // Clear ephemeral raw text and RGB pixel buffers held in memory on teardown.
         activeInput = ""
         lastRedacted = ""
+        activeRgb = null
+        lastSealedPng = null
         super.onDestroy()
     }
 
@@ -317,17 +436,20 @@ class MainActivity : Activity() {
                 savePrefs()
                 renderSettings()
             }
+            "toggle-second-opinion" -> {
+                secondOpinionOcr = !secondOpinionOcr
+                savePrefs()
+                renderSettings()
+            }
             "look", "paste" -> openScanDialog("Paste text to scan", readClipboardText())
             "diff" -> openScanDialog("Paste git diff to scan", readClipboardText())
             "file" -> launchFilePicker()
-            "photo" -> showPanel(
-                pillar = "measure",
-                nav = "PHOTO OCR",
-                badge = "G1 DEFERRED",
-                headline = "Camera OCR not wired yet.",
-                body = "This Beta APK runs the full pure-Rust text scanner (42 rules), redaction engine, receipt generator, and offline Prove checks.\n\nCameraX + embedded ppocrv6-tiny OCR binding is not yet linked into this native shell.\n\nGate G1: DEFERRED - unmeasured on device.",
-                actions = "Scan pasted text|app://action/paste;Pick text file|app://action/file;Back to Measure|app://route/measure",
-            )
+            "photo" -> launchPhotoPicker()
+            "open-camera" -> launchLiveCamera()
+            "seal-image" -> runSealImage()
+            "save-png" -> launchSavePng()
+            "share-device-check" -> shareDeviceCheckReport()
+            "save-device-check" -> launchSaveReport()
             "triage-seal" -> markCurrentTriage("sealed")
             "triage-allow" -> markCurrentTriage("allowed")
             "triage-skip" -> markCurrentTriage("skipped")
@@ -343,6 +465,9 @@ class MainActivity : Activity() {
             "burn-memory" -> {
                 activeInput = ""
                 lastRedacted = ""
+                activeRgb = null
+                activeRectsCsv = ""
+                lastSealedPng = null
                 findings.clear()
                 lastScore = 0
                 lastBand = "clear"
@@ -361,6 +486,7 @@ class MainActivity : Activity() {
             .putBoolean("local_sound", localSound)
             .putBoolean("pii_pack", piiPack)
             .putBoolean("masked_history", maskedHistory)
+            .putBoolean("second_opinion_ocr", secondOpinionOcr)
             .apply()
     }
 
@@ -408,6 +534,191 @@ class MainActivity : Activity() {
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/*", "application/json", "application/xml"))
         }
         startActivityForResult(intent, REQ_PICK_FILE)
+    }
+
+    private fun launchPhotoPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        startActivityForResult(intent, REQ_PICK_PHOTO)
+    }
+
+    private fun launchLiveCamera() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startActivityForResult(Intent(this, LiveCameraActivity::class.java), REQ_LIVE_CAMERA)
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA_PERM)
+        }
+    }
+
+    private fun decodeImageToRgbInMemory(uri: android.net.Uri): Triple<Int, Int, ByteArray>? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > MAX_IMAGE_SIDE || bounds.outHeight / sample > MAX_IMAGE_SIDE) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val bitmap = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, opts)
+        } ?: return null
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        bitmap.recycle()
+        val rgb = ByteArray(w * h * 3)
+        var pos = 0
+        for (px in pixels) {
+            rgb[pos++] = ((px shr 16) and 0xFF).toByte()
+            rgb[pos++] = ((px shr 8) and 0xFF).toByte()
+            rgb[pos++] = (px and 0xFF).toByte()
+        }
+        return Triple(w, h, rgb)
+    }
+
+    private fun runImageOcr(width: Int, height: Int, rgb: ByteArray, source: String) {
+        activeRgb = rgb
+        activeRgbW = width
+        activeRgbH = height
+        showPanel("measure", source, "SCANNING", "Squinting at pixels...", "Running embedded paddle-rten OCR (ppocrv6-tiny, Apache-2.0) strictly in memory.", "Cancel|app://route/measure")
+        Thread {
+            val json = nativeScanRgb(width, height, rgb).decodeToString()
+            runOnUiThread {
+                findings.clear()
+                var latencyMs = 0L
+                var lineCount = 0
+                val rectCsv = StringBuilder()
+                try {
+                    val obj = JSONObject(json)
+                    lastScore = obj.optInt("score", 0)
+                    lastBand = obj.optString("band", "clear")
+                    latencyMs = obj.optLong("ocr_latency_ms", 0)
+                    lineCount = obj.optInt("line_count", 0)
+                    val rects = obj.optJSONArray("rects")
+                    if (rects != null) {
+                        for (i in 0 until rects.length()) {
+                            val r = rects.getJSONObject(i)
+                            if (rectCsv.isNotEmpty()) rectCsv.append(';')
+                            rectCsv.append("${r.optDouble("x")},${r.optDouble("y")},${r.optDouble("width")},${r.optDouble("height")}")
+                        }
+                    }
+                    val arr = obj.optJSONArray("findings")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val f = arr.getJSONObject(i)
+                            findings.add(
+                                FindingItem(
+                                    kind = f.optString("kind", "unknown"),
+                                    severity = f.optString("severity", "low"),
+                                    start = f.optInt("start", 0),
+                                    end = f.optInt("end", 0),
+                                    preview = f.optString("preview", "****"),
+                                ),
+                            )
+                        }
+                    }
+                } catch (_: Throwable) {}
+                activeRectsCsv = rectCsv.toString()
+                val secondNote = if (secondOpinionOcr) {
+                    "Second-opinion OCR: ON (proprietary ML Kit AAR not bundled in pure-Rust APK; falls back to pixel residual + primary OCR)."
+                } else {
+                    "Second-opinion OCR: OFF (default)."
+                }
+                showPanel(
+                    pillar = if (findings.isEmpty()) "measure" else "seal",
+                    nav = source,
+                    badge = "SCORE ${lastScore.toString().padStart(2, '0')}",
+                    headline = if (findings.isEmpty()) "Nothing. Suspiciously clean." else "A few things. Fixable.",
+                    body = "IMAGE: ${width}x${height} px (in-memory only)\nOCR: paddle-rten · ${latencyMs}ms · $lineCount line(s)\nFINDINGS: ${findings.size} (${lastBand.uppercase()})\n$secondNote\n\nGate G1: DEFERRED - unmeasured on device.",
+                    actions = "Seal & Export PNG|app://action/seal-image;Live Camera|app://action/open-camera;Measure|app://route/measure",
+                )
+            }
+        }.start()
+    }
+
+    private fun runSealImage() {
+        val rgb = activeRgb
+        if (rgb == null || activeRgbW <= 0 || activeRgbH <= 0) {
+            showPanel("seal", "SEAL IMAGE", "NO IMAGE", "No image loaded yet.", "Import a photo or capture from Live Camera first.", "Import Photo|app://action/photo;Live Camera|app://action/open-camera;Back|app://route/seal")
+            return
+        }
+        val ts = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date())
+        Thread {
+            val prov = if (secondOpinionOcr) "mlkit-unavailable-pure-rust" else ""
+            val json = nativeSealRgb(
+                activeRgbW,
+                activeRgbH,
+                rgb,
+                activeRectsCsv.encodeToByteArray(),
+                -1,
+                prov.encodeToByteArray(),
+                buildHash.encodeToByteArray(),
+                ts.encodeToByteArray(),
+            ).decodeToString()
+            runOnUiThread {
+                try {
+                    val obj = JSONObject(json)
+                    val passed = obj.optBoolean("proof_passed", false)
+                    val b64 = obj.optString("metadata_free_png_b64", "")
+                    lastSealedPng = if (b64.isNotEmpty()) Base64.decode(b64, Base64.DEFAULT) else null
+                    val body = buildString {
+                        appendLine("PROOF: ${if (passed) "PASS" else "FAIL"} (${obj.optString("proof_label", "best-effort")})")
+                        appendLine("BARS BURNED: ${obj.optInt("bar_count", 0)} (opaque #111110)")
+                        appendLine("SURVIVING OCR: ${obj.optInt("surviving_ocr_findings", 0)}")
+                        appendLine("RESIDUAL PIXEL BOXES: ${obj.optInt("residual_pixel_boxes", 0)}")
+                        appendLine("INPUT SHA-256: ${obj.optString("input_sha256").take(16)}...")
+                        appendLine("OUTPUT SHA-256: ${obj.optString("output_sha256").take(16)}...")
+                        appendLine("EXPORT: fresh metadata-free PNG (IHDR/IDAT/IEND only)")
+                        appendLine()
+                        append(obj.optString("disclosure", "Best-effort check: cannot prove absence of text the OCR cannot read."))
+                    }
+                    showPanel("seal", "SEAL IMAGE", "BEST-EFFORT", if (passed) "Sealed. I checked twice." else "Check flagged residue.", body, "Save Sealed PNG|app://action/save-png;Receipt|app://route/receipt;Burn memory|app://action/burn-memory")
+                } catch (t: Throwable) {
+                    showPanel("seal", "SEAL IMAGE", "ERROR", "Seal failed.", "${t.javaClass.simpleName}: ${t.message}", "Back|app://route/seal")
+                }
+            }
+        }.start()
+    }
+
+    private fun launchSavePng() {
+        if (lastSealedPng == null) {
+            runSealImage()
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/png"
+            putExtra(Intent.EXTRA_TITLE, "leaklens-sealed.png")
+        }
+        startActivityForResult(intent, REQ_SAVE_PNG)
+    }
+
+    private fun shareDeviceCheckReport() {
+        if (lastDeviceCheckReport.isEmpty()) return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "LeakLens Device Check Report (counts only)")
+            putExtra(Intent.EXTRA_TEXT, lastDeviceCheckReport)
+        }
+        startActivity(Intent.createChooser(send, "Share counts-only Device Check"))
+    }
+
+    private fun launchSaveReport() {
+        if (lastDeviceCheckReport.isEmpty()) return
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, "leaklens-device-check.txt")
+        }
+        startActivityForResult(intent, REQ_SAVE_REPORT)
     }
 
     private fun handleShareIntent(intent: Intent?) {
@@ -613,24 +924,47 @@ class MainActivity : Activity() {
     }
 
     private fun showDeviceCheck() {
-        val meta = nativeVersion().decodeToString()
-        val body = buildString {
-            appendLine("DEVICE: ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("ANDROID: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-            appendLine("ABI: ${Build.SUPPORTED_ABIS.joinToString(", ")}")
-            appendLine("ENGINE: $meta")
-            appendLine()
-            appendLine("GATE G1: DEFERRED - unmeasured on device")
-            append("Full camera/OCR latency p50/p95 + thermal benchmark runs once CameraX + ppocrv6-tiny are linked into the native shell.")
-        }
-        showPanel(
-            pillar = "prove",
-            nav = "DEVICE CHECK",
-            badge = "G1 DEFERRED",
-            headline = "Local check.",
-            body = body,
-            actions = "Airplane Test|app://action/airplane-test;Runbooks|app://action/runbooks;Back|app://route/prove",
-        )
+        showPanel("prove", "DEVICE CHECK", "MEASURING", "Running local check...", "Timing embedded paddle-rten OCR on an in-memory blank probe frame (zero images saved).", "Cancel|app://route/prove")
+        Thread {
+            // Run 3 real in-memory synthetic probe frames (no network, no stored images).
+            val probe = ByteArray(160 * 64 * 3) { 240.toByte() }
+            val timings = mutableListOf<Float>()
+            repeat(3) {
+                val startNs = System.nanoTime()
+                nativeScanRgb(160, 64, probe)
+                timings.add((System.nanoTime() - startNs) / 1_000_000f)
+            }
+            timings.sort()
+            val ocrP50 = if (LiveCameraActivity.lastOcrP50Ms > 0f) LiveCameraActivity.lastOcrP50Ms else timings[timings.size / 2]
+            val ocrP95 = if (LiveCameraActivity.lastOcrP95Ms > 0f) LiveCameraActivity.lastOcrP95Ms else timings.last()
+            val fpsP50 = LiveCameraActivity.lastPreviewFpsP50
+            val fpsP95 = LiveCameraActivity.lastPreviewFpsP95
+            val jankPct = LiveCameraActivity.lastJankPct
+            val thermal = LiveCameraActivity.lastThermalCollapse
+            val report = nativeExportDeviceCheckText(
+                fpsP50,
+                fpsP95,
+                jankPct,
+                ocrP50,
+                ocrP95,
+                thermal,
+                "${Build.MANUFACTURER} ${Build.MODEL}".encodeToByteArray(),
+                "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})".encodeToByteArray(),
+                Build.SUPPORTED_ABIS.joinToString(", ").encodeToByteArray(),
+                "v0.1.0-beta.6".encodeToByteArray(),
+            ).decodeToString()
+            lastDeviceCheckReport = report
+            runOnUiThread {
+                showPanel(
+                    pillar = "prove",
+                    nav = "DEVICE CHECK",
+                    badge = "G1 DEFERRED",
+                    headline = "Local check ready.",
+                    body = report,
+                    actions = "Share Report (.txt)|app://action/share-device-check;Save Report (.txt)|app://action/save-device-check;Live Camera|app://action/open-camera;Back|app://route/prove",
+                )
+            }
+        }.start()
     }
 
     private fun showAirplaneCheck() {
@@ -735,6 +1069,7 @@ class MainActivity : Activity() {
             appendLine("Local sound: ${if (localSound) "ON" else "OFF"}")
             appendLine("PII pack: ${if (piiPack) "ON" else "OFF"}")
             appendLine("Masked history: ${if (maskedHistory) "ON" else "OFF"}")
+            appendLine("Second-opinion OCR: ${if (secondOpinionOcr) "ON (ML Kit AAR not bundled)" else "OFF (default)"}")
             appendLine()
             append("Gate G1: DEFERRED - unmeasured on device")
         }
@@ -743,6 +1078,7 @@ class MainActivity : Activity() {
             append("Motion (${if (reducedMotion) "ON" else "OFF"})|app://action/toggle-motion;")
             append("Sound (${if (localSound) "ON" else "OFF"})|app://action/toggle-sound;")
             append("PII (${if (piiPack) "ON" else "OFF"})|app://action/toggle-pii;")
+            append("2nd OCR (${if (secondOpinionOcr) "ON" else "OFF"})|app://action/toggle-second-opinion;")
             append("Vault|app://route/vault;")
             append("Gallery|app://route/gallery;")
             append("Back|app://route/measure")
