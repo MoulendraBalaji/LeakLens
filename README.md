@@ -11,7 +11,7 @@
 > **Honest Status Notice**
 > - **Gate G1:** `DEFERRED – unmeasured on device` (never marked passed).
 > - **OCR accuracy:** not yet validated on real-world photos (`paddle-rten` synthetic `mono ≥ 12 px` held-out CER is `1.13%`).
-> - **Mobile packages:** **No installable Android APK/AAB or iOS `.ipa` is published in `v0.1.0-beta.1`.** The legacy Flutter `android/` and `ios/` projects were removed on `rust-rewrite`, and native mobile shell wrappers have not been added yet. This branch currently ships the pure-Rust crates, embedded `ppocrv6-tiny` OCR engine, SQUINT UI renderer, SBOM, and verification tooling.
+> - **Mobile packages:** **Android APK (`6.17 MB`, `arm64-v8a` + `armeabi-v7a` + `x86_64`) and AAB (`5.39 MB`) are published in [`v0.1.0-beta.3`](https://github.com/MoulendraBalaji/LeakLens/releases/tag/v0.1.0-beta.3)** (debug-signed; `aapt2 dump permissions` returned zero permissions in CI). The **iOS `.ipa`** workflow is wired via `ios/project.yml` (unsigned sideload-only until Apple secrets are set) and runs on `macos-15-intel` in `release.yml`. This first native shell wires the SQUINT renderer (`MEASURE`, `SEAL`, `PROVE`, `Daylight`/`Night` toggle) and `ACTION_SEND` text scanning via `crates/leaklens-ffi`; CameraX/AVFoundation and hardware Keystore/Keychain bindings are next.
 > - **Redaction Proof:** labelled `best-effort` — cannot prove absence of text the OCR cannot read.
 
 ## Screens (Headless Chromium Preview)
