@@ -2,7 +2,13 @@ name: release-beta
 
 on:
   push:
-    tags: ["v*-beta.*"]
+    tags: ["v*-beta.*", "v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build/publish (e.g. v0.1.0-beta.2)"
+        required: false
+        default: "v0.1.0-beta.2"
 
 permissions:
   contents: read
@@ -12,8 +18,140 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-sbom-and-check:
-    name: Verify Android targets, SBOM, checksums
+  build-android:
+    name: Build Android APK + AAB (air-gap verified)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Setup Android SDK & NDK 28.2
+        uses: android-actions/setup-android@035682743ab223ec9c6169af09811dff8247e520 # v3
+
+      - name: Install Android NDK, build-tools, platform 35
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@06832c7b30a0129d7fb559bcc6e43d26f6374244 # v4.3.1
+        with:
+          gradle-version: 8.11.1
+
+      - name: Compile Rust FFI for Android ABIs (release)
+        run: |
+          cargo ndk \
+            -t arm64-v8a \
+            -t armeabi-v7a \
+            -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build -p leaklens-ffi --release
+
+      - name: Decode optional Android release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > /tmp/leaklens-release.jks
+            echo "ANDROID_KEYSTORE_PATH=/tmp/leaklens-release.jks" >> "$GITHUB_ENV"
+            echo "SIGN_LABEL=release-signed" >> "$GITHUB_ENV"
+          else
+            echo "SIGN_LABEL=debug-signed" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Android APK and AAB
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          LEAKLENS_VERSION_NAME: ${{ inputs.tag || github.ref_name }}
+        run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
+
+      - name: Air-gap gate — assert no INTERNET permission in APK
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          PERMS=$("$AAPT2" dump permissions "$APK")
+          echo "$PERMS"
+          if echo "$PERMS" | grep -qE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)"; then
+            echo "::error::Merged APK contains a forbidden network permission!"
+            exit 1
+          fi
+          mkdir -p dist-android
+          cp "$APK" "dist-android/leaklens-universal-${SIGN_LABEL}.apk"
+          cp "android/app/build/outputs/bundle/release/app-release.aab" "dist-android/leaklens-app-${SIGN_LABEL}.aab"
+          ls -lh dist-android/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: leaklens-android
+          path: dist-android/*
+
+  build-ios:
+    name: Build iOS IPA (air-gap verified, macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build Rust FFI static library (aarch64-apple-ios, release)
+        run: cargo build -p leaklens-ffi --release --target aarch64-apple-ios
+
+      - name: Stage AppIcon-1024 and generate Xcode project
+        run: |
+          cp assets/brand/rendered/ios/AppIcon-1024.png ios/LeakLens/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          cd ios && xcodegen generate
+
+      - name: Build and package IPA (unsigned sideload-only unless Apple secrets exist)
+        run: |
+          cd ios
+          xcodebuild \
+            -project LeakLens.xcodeproj \
+            -scheme LeakLens \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/LeakLens.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+
+          APP="build/LeakLens.xcarchive/Products/Applications/LeakLens.app"
+          plutil -p "$APP/Info.plist" > /tmp/info-plist.txt
+          cat /tmp/info-plist.txt
+          if grep -qE '"NSAllowsArbitraryLoads" => true|"NSAllowsLocalNetworking" => true|NSExceptionDomains' /tmp/info-plist.txt; then
+            echo "::error::iOS Info.plist contains a forbidden ATS exception!"
+            exit 1
+          fi
+
+          mkdir -p ../dist-ios Payload
+          cp -R "$APP" Payload/LeakLens.app
+          zip -qry ../dist-ios/LeakLens-unsigned-sideload.ipa Payload
+          ls -lh ../dist-ios/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: leaklens-ios
+          path: dist-ios/*
+
+  build-sbom:
+    name: Generate CycloneDX SBOM + attest provenance
     runs-on: windows-2022
     permissions:
       contents: read
@@ -22,10 +160,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
-          targets: x86_64-pc-windows-msvc,aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: x86_64-pc-windows-msvc
 
       - name: Generate CycloneDX SBOM and checksums
         shell: pwsh
@@ -38,16 +176,49 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: leaklens-dist
+          name: leaklens-sbom
           path: dist/*
 
-  ios-check:
-    name: iOS compile check (macOS only)
-    runs-on: macos-15
+  publish-release:
+    name: Publish GitHub Beta Pre-Release
+    needs: [build-android, build-ios, build-sbom]
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+      - uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
-          toolchain: stable
-          targets: aarch64-apple-ios
-      - run: cargo xtask ios-check
+          path: release-assets
+          merge-multiple: true
+
+      - name: Compute unified SHA256SUMS.txt
+        run: |
+          cd release-assets
+          rm -f SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create/update pre-release notes
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cat > /tmp/release-notes.md <<'EOF'
+          ## LeakLens Beta Pre-Release
+
+          **Important honest notices:**
+          - **Gate G1:** `DEFERRED – unmeasured on device` (never marked passed).
+          - **OCR accuracy:** not yet validated on real-world photos (`paddle-rten` synthetic `mono ≥ 12 px` held-out CER: `1.13%`).
+          - **Redaction Proof:** labelled `best-effort` — cannot prove absence of text the OCR cannot read.
+          - **Signing:** Android artifacts are `debug-signed` unless `ANDROID_KEYSTORE_*` repository secrets are configured; the iOS `.ipa` is **unsigned (sideload-only via AltStore / Sideloadly)** unless Apple signing secrets are configured.
+          - **Air-gap verified in CI:** `aapt2 dump permissions` asserts zero `INTERNET`/`ACCESS_NETWORK_STATE` permission in the merged APK; `plutil` asserts zero ATS exceptions in `Info.plist`.
+          EOF
+
+      - name: Publish GitHub Pre-Release
+        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: "LeakLens ${{ inputs.tag || github.ref_name }} (Beta — Gate G1 Deferred)"
+          prerelease: true
+          body_path: /tmp/release-notes.md
+          files: release-assets/*

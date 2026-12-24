@@ -706,6 +706,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "leaklens-ffi"
+version = "0.1.0"
+dependencies = [
+ "leaklens-app",
+ "leaklens-core",
+]
+
+[[package]]
 name = "leaklens-ocr"
 version = "0.1.0"
 dependencies = [

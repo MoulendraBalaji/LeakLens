@@ -1,0 +1,6 @@
+#ifndef LEAKLENS_BRIDGING_HEADER_H
+#define LEAKLENS_BRIDGING_HEADER_H
+
+#include "leaklens.h"
+
+#endif /* LEAKLENS_BRIDGING_HEADER_H */

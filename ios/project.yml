@@ -1,0 +1,58 @@
+name: LeakLens
+options:
+  bundleIdPrefix: com.leaklens
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "2"
+    PRODUCT_BUNDLE_IDENTIFIER: com.leaklens.app
+    TARGETED_DEVICE_FAMILY: "1,2"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    ENABLE_BITCODE: NO
+
+targets:
+  LeakLens:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: LeakLens
+        excludes:
+          - "Info.plist"
+      - path: ../assets/styles/squint.css
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: styles
+      - path: ../assets/fonts/squint/BricolageGrotesque.ttf
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: fonts/squint
+      - path: ../assets/fonts/squint/Doto.ttf
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: fonts/squint
+      - path: ../assets/fonts/squint/MartianMono.ttf
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: fonts/squint
+    settings:
+      base:
+        INFOPLIST_FILE: LeakLens/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: LeakLens/LeakLens-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/../crates/leaklens-ffi/include
+        LIBRARY_SEARCH_PATHS:
+          - $(SRCROOT)/../target/aarch64-apple-ios/release
+        OTHER_LDFLAGS:
+          - -lleaklens_ffi
+          - -lresolv
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

@@ -6,6 +6,7 @@ members = [
   "crates/leaklens-vault",
   "crates/leaklens-platform",
   "crates/leaklens-app",
+  "crates/leaklens-ffi",
   "xtask",
 ]
 

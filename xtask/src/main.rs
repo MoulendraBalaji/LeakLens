@@ -244,6 +244,8 @@ fn android_check(root: &Path) -> Result<()> {
             "leaklens-platform",
             "-p",
             "leaklens-app",
+            "-p",
+            "leaklens-ffi",
             "--target",
             ANDROID_TARGET,
         ],

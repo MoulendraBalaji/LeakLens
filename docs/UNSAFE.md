@@ -1,14 +1,16 @@
 # Unsafe Code Register
 
-Stage 1 policy: `unsafe_code = "forbid"` at workspace level. There is no unsafe
-Rust in the Stage 1 workspace.
+All five core workspace crates (`leaklens-core`, `leaklens-ocr`, `leaklens-vault`,
+`leaklens-platform`, `leaklens-app`) enforce `unsafe_code = "forbid"`.
 
-Any future FFI module must:
+Only the thin C-ABI boundary crate `crates/leaklens-ffi` (ADR-0014) sets
+`unsafe_code = "warn"` locally and confines `#[allow(unsafe_code)]` to two
+pointer-boundary functions:
 
-1. Be confined to `leaklens-platform` (or another crate with an explicit ADR).
-2. Add a crate-level or module-level `#[allow(unsafe_code)]` with a safety
-   comment naming the exact invariant.
-3. Record the module, rationale, invariant, reviewer, and commit in this file.
-4. Add a test or static assertion that covers the invariant where possible.
+| Crate / Function | Rationale | Exact Invariant | Verification |
+|---|---|---|---|
+| `leaklens-ffi::from_c_str` | Read optional UTF-8 C string passed from Android JNI / iOS Swift | Caller guarantees non-null `ptr` points to a valid NUL-terminated C string outliving the call. Null returns `None`. | Unit test `c_abi_roundtrip_and_null_free` |
+| `leaklens-ffi::leaklens_free_string` | Reclaim heap buffer allocated by `CString::into_raw` inside `leaklens-ffi` | Caller passes either NULL (no-op) or a pointer returned by `leaklens_*` exactly once. | Unit test `c_abi_roundtrip_and_null_free` |
 
-No exceptions are currently registered.
+Every future FFI addition must follow the same rules: narrow scope, exact
+`// SAFETY:` comment, ADR reference, and a test covering the invariant.

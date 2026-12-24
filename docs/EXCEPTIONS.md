@@ -70,6 +70,12 @@ commit that changes a listed file. Binary assets list their byte size instead.
 | `assets\models\ppocrv6-tiny\rec.onnx` | n/a (binary; 4489813 bytes) | PP-OCRv6 Tiny recognition model (Apache-2.0); embedded and SHA-256 pinned. |
 | `assets\models\ppocrv6-tiny\dict.txt` | n/a (binary; 27156 bytes) | PP-OCRv6 Tiny character dictionary (Apache-2.0); embedded and SHA-256 pinned. |
 
+| `android\**` (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `app\build.gradle.kts`, `AndroidManifest.xml`, `data_extraction_rules.xml`, `CMakeLists.txt`, `leaklens_jni.c`, `MainActivity.kt`) | 298 | Minimal Android host shell + JNI trampoline (ADR-0014); zero app logic, zero `INTERNET`/`ACCESS_NETWORK_STATE` permission (verified by `aapt2 dump permissions` in CI). |
+| `ios\**` (`project.yml`, `Info.plist`, `LeakLens-Bridging-Header.h`, `LeakLensApp.swift`, `Contents.json`) | 194 | Minimal iOS SwiftUI/`WKWebView` host shell (ADR-0014); zero app logic, zero ATS exceptions (verified by `plutil` in CI). |
+| `docs\adr\ADR-0014-native-mobile-ffi-shells.md` | 26 | ADR documenting `leaklens-ffi` and thin mobile shells. |
+| `.github\workflows\release.yml` | 185 | SHA-pinned release workflow building Android APK/AAB, iOS IPA, SBOM, checksums, and Beta pre-release. |
+| `crates\leaklens-ffi\include\leaklens.h` | 48 | Generated/maintained C-ABI header matching `leaklens-ffi` exports. |
+
 ## Planned exceptions (not present in Stage 1)
 
 These files are permitted when a later stage adds them. Each must be added to
