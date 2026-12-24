@@ -33,6 +33,10 @@
     <array>
         <string>UIInterfaceOrientationPortrait</string>
     </array>
+    <key>NSCameraUsageDescription</key>
+    <string>LeakLens scans camera frames strictly in memory to detect exposed secrets offline. No frame is ever saved or sent off-device.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>LeakLens imports photos you choose strictly in memory for offline secret scanning and metadata-free redaction.</string>
     <!-- Air-gap hard gate: strictly no NSAllowsArbitraryLoads or ATS exceptions. -->
     <key>NSAppTransportSecurity</key>
     <dict>
