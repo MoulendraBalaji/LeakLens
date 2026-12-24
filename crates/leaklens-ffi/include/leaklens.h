@@ -54,6 +54,50 @@ char *leaklens_render_panel(
     const char *css_href
 );
 
+/**
+ * Runs embedded paddle-rten OCR + core secret scan on an in-memory RGB8 buffer.
+ * Frames are never persisted; returns masked JSON with score, counts, boxes, and latency.
+ * Free with leaklens_free_string.
+ */
+char *leaklens_scan_rgb(uint32_t width, uint32_t height, const uint8_t *rgb_ptr, uintptr_t rgb_len);
+
+/**
+ * Burns opaque ink bars onto a copy of an RGB8 buffer, runs primary OCR re-scan,
+ * optional platform-native second-opinion OCR count (pass -1 when disabled),
+ * and secondary pixel residual check, then returns a metadata-free PNG (base64)
+ * plus a best-effort RedactionProof and content-free RedactionReceipt JSON.
+ * `rects_csv` is semicolon-separated `x,y,w,h` pixel rectangles (may be empty to auto-use detected boxes).
+ * Free with leaklens_free_string.
+ */
+char *leaklens_seal_rgb(
+    uint32_t width,
+    uint32_t height,
+    const uint8_t *rgb_ptr,
+    uintptr_t rgb_len,
+    const char *rects_csv,
+    int32_t second_opinion_findings,
+    const char *second_opinion_provider,
+    const char *build_hash,
+    const char *timestamp_utc
+);
+
+/**
+ * Formats a shareable counts-only Device Check plain-text report.
+ * Free with leaklens_free_string.
+ */
+char *leaklens_export_device_check_text(
+    float preview_fps_p50,
+    float preview_fps_p95,
+    float jank_over_20ms_pct,
+    float ocr_p50_ms,
+    float ocr_p95_ms,
+    uint8_t thermal_collapse,
+    const char *device_model,
+    const char *os_version,
+    const char *abi,
+    const char *build_hash
+);
+
 /** Frees a UTF-8 C string returned by any leaklens_* function. Safe to call with NULL. */
 void leaklens_free_string(char *ptr);
 

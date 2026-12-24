@@ -711,6 +711,7 @@ version = "0.1.0"
 dependencies = [
  "leaklens-app",
  "leaklens-core",
+ "leaklens-ocr",
 ]
 
 [[package]]

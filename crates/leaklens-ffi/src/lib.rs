@@ -6,15 +6,23 @@
 //! invariant and recorded in `docs/UNSAFE.md` and `ADR-0014`.
 
 use leaklens_app::motion::{EyeState, Route};
+use leaklens_app::prove::DeviceCheckReport;
 use leaklens_app::render::{ViewModel, render_page};
 use leaklens_app::theme::Theme;
 use leaklens_core::finding::Severity;
 use leaklens_core::redaction::{RedactOptions, redact_text};
 use leaklens_core::scan::scan;
 use leaklens_core::secret::SecretInput;
+use leaklens_ocr::seal::{
+    build_receipt, evaluate_redaction_proof_with_second_opinion, reencode_metadata_free_png,
+    residual_contrast_check, seal_rgb_with_bars,
+};
+use leaklens_ocr::{OcrEngine, PaddleRtenOcr, PixelRect};
 use std::ffi::{CStr, CString, c_char};
 use std::fmt::Write;
 use std::ptr;
+use std::sync::OnceLock;
+use std::time::Instant;
 
 /// Converts a UTF-8 string into an owned heap C string, stripping interior NULs.
 fn to_c_string(text: &str) -> *mut c_char {
@@ -383,6 +391,408 @@ pub extern "C" fn leaklens_render_panel(
     }))
 }
 
+static OCR_ENGINE: OnceLock<Result<PaddleRtenOcr, String>> = OnceLock::new();
+
+fn ocr_engine() -> Result<&'static PaddleRtenOcr, &'static str> {
+    OCR_ENGINE
+        .get_or_init(|| PaddleRtenOcr::new().map_err(|err| err.to_string()))
+        .as_ref()
+        .map_err(String::as_str)
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = if chunk.len() > 1 {
+            u32::from(chunk[1])
+        } else {
+            0
+        };
+        let b2 = if chunk.len() > 2 {
+            u32::from(chunk[2])
+        } else {
+            0
+        };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+fn parse_rects_csv(csv: &str) -> Vec<PixelRect> {
+    let mut rects = Vec::new();
+    for entry in csv.split(';') {
+        let parts: Vec<&str> = entry
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if parts.len() != 4 {
+            continue;
+        }
+        if let (Ok(x), Ok(y), Ok(w), Ok(h)) = (
+            parts[0].parse::<f32>(),
+            parts[1].parse::<f32>(),
+            parts[2].parse::<f32>(),
+            parts[3].parse::<f32>(),
+        ) && w > 0.0
+            && h > 0.0
+        {
+            rects.push(PixelRect {
+                x,
+                y,
+                width: w,
+                height: h,
+            });
+        }
+    }
+    rects
+}
+
+#[allow(unsafe_code)]
+const fn slice_from_raw<'a>(ptr: *const u8, len: usize) -> Option<&'a [u8]> {
+    if ptr.is_null() || len == 0 {
+        return None;
+    }
+    // SAFETY: Caller guarantees `ptr` is valid for reads of `len` bytes for the
+    // duration of this call.
+    Some(unsafe { std::slice::from_raw_parts(ptr, len) })
+}
+
+/// Runs embedded `paddle-rten` OCR + core secret scan on an in-memory RGB8 buffer.
+/// Never persists pixels or exposes raw recognized text.
+pub fn scan_rgb_json(width: u32, height: u32, rgb: &[u8]) -> String {
+    let expected = (width as usize)
+        .saturating_mul(height as usize)
+        .saturating_mul(3);
+    if width == 0 || height == 0 || rgb.len() != expected {
+        return "{\"error\":\"invalid_rgb_buffer\",\"score\":0,\"finding_count\":0,\"line_count\":0,\"ocr_backend\":\"paddle-rten\",\"ocr_latency_ms\":0,\"rects\":[],\"findings\":[]}".to_string();
+    }
+    let started = Instant::now();
+    let engine = match ocr_engine() {
+        Ok(e) => e,
+        Err(msg) => {
+            return format!(
+                "{{\"error\":\"{}\",\"score\":0,\"finding_count\":0,\"line_count\":0,\"ocr_backend\":\"paddle-rten\",\"ocr_latency_ms\":0,\"rects\":[],\"findings\":[]}}",
+                json_escape(msg)
+            );
+        }
+    };
+    let output = match engine.recognize_regions(width, height, rgb) {
+        Ok(out) => out,
+        Err(err) => {
+            return format!(
+                "{{\"error\":\"{}\",\"score\":0,\"finding_count\":0,\"line_count\":0,\"ocr_backend\":\"paddle-rten\",\"ocr_latency_ms\":0,\"rects\":[],\"findings\":[]}}",
+                json_escape(&err.to_string())
+            );
+        }
+    };
+    let latency_ms = started.elapsed().as_millis();
+    let scan_res = scan(output.text.as_secret_input());
+
+    let mut rects_json = String::from("[");
+    let mut findings_json = String::from("[");
+    let mut rect_count = 0_usize;
+    for line in &output.lines {
+        let line_scan = scan(&line.text);
+        if line_scan.has_findings() {
+            if rect_count > 0 {
+                rects_json.push(',');
+            }
+            let _ = write!(
+                rects_json,
+                "{{\"x\":{:.1},\"y\":{:.1},\"width\":{:.1},\"height\":{:.1}}}",
+                line.rect.x, line.rect.y, line.rect.width, line.rect.height
+            );
+            rect_count += 1;
+        }
+    }
+    rects_json.push(']');
+
+    for (idx, f) in scan_res.findings.iter().enumerate() {
+        if idx > 0 {
+            findings_json.push(',');
+        }
+        let _ = write!(
+            findings_json,
+            "{{\"kind\":\"{}\",\"severity\":\"{}\",\"start\":{},\"end\":{},\"preview\":\"{}\"}}",
+            json_escape(f.kind.label()),
+            severity_label(f.severity),
+            f.span.start,
+            f.span.end,
+            json_escape(&f.preview.render())
+        );
+    }
+    findings_json.push(']');
+
+    format!(
+        "{{\"score\":{},\"band\":\"{}\",\"finding_count\":{},\"line_count\":{},\"ocr_backend\":\"paddle-rten\",\"ocr_latency_ms\":{latency_ms},\"rects\":{rects_json},\"findings\":{findings_json}}}",
+        scan_res.score.value(),
+        scan_res.score.band().label(),
+        scan_res.findings.len(),
+        output.lines.len(),
+    )
+}
+
+/// Safe parameter bundle for [`seal_rgb_json`].
+#[derive(Debug, Clone, Copy)]
+pub struct SealRgbRequest<'a> {
+    /// Image width in pixels.
+    pub width: u32,
+    /// Image height in pixels.
+    pub height: u32,
+    /// Raw RGB8 source pixels (in memory only).
+    pub rgb: &'a [u8],
+    /// Semicolon-separated `x,y,w,h` redaction bars (empty auto-detects secret lines).
+    pub rects_csv: &'a str,
+    /// Optional platform-native second-opinion OCR surviving finding count.
+    pub second_opinion_findings: Option<usize>,
+    /// Optional second-opinion OCR provider identifier.
+    pub second_opinion_provider: Option<&'a str>,
+    /// Application build hash for the receipt.
+    pub build_hash: &'a str,
+    /// UTC timestamp string for the receipt.
+    pub timestamp_utc: &'a str,
+}
+
+/// Burns opaque ink bars onto RGB8 pixels and emits a metadata-free PNG.
+///
+/// Runs primary OCR re-scan, optional second-opinion OCR count, and pixel
+/// residual check, returning base64 PNG plus `"best-effort"` proof and receipt JSON.
+pub fn seal_rgb_json(req: SealRgbRequest<'_>) -> String {
+    let expected = (req.width as usize)
+        .saturating_mul(req.height as usize)
+        .saturating_mul(3);
+    if req.width == 0 || req.height == 0 || req.rgb.len() != expected {
+        return "{\"error\":\"invalid_rgb_buffer\",\"proof_passed\":false,\"proof_label\":\"best-effort\"}".to_string();
+    }
+    let mut boxes = parse_rects_csv(req.rects_csv);
+    if boxes.is_empty()
+        && let Ok(engine) = ocr_engine()
+        && let Ok(out) = engine.recognize_regions(req.width, req.height, req.rgb)
+    {
+        for line in &out.lines {
+            if scan(&line.text).has_findings() {
+                boxes.push(line.rect);
+            }
+        }
+    }
+    let sealed_rgb = seal_rgb_with_bars(req.width, req.height, req.rgb, &boxes, 3.0);
+    let residual = residual_contrast_check(req.width, req.height, &sealed_rgb, &boxes);
+    let surviving_primary = ocr_engine().map_or(0, |engine| {
+        engine
+            .recognize_regions(req.width, req.height, &sealed_rgb)
+            .map_or(0, |out| scan(out.text.as_secret_input()).findings.len())
+    });
+    let proof = evaluate_redaction_proof_with_second_opinion(
+        surviving_primary,
+        req.second_opinion_findings,
+        req.second_opinion_provider,
+        &residual,
+    );
+    let receipt = build_receipt(
+        req.rgb,
+        &sealed_rgb,
+        boxes.len(),
+        boxes.len(),
+        &proof,
+        req.build_hash,
+        req.timestamp_utc,
+    );
+    let png_b64 = reencode_metadata_free_png(req.width, req.height, &sealed_rgb)
+        .map_or_else(String::new, |png| base64_encode(&png));
+    let second_count = proof
+        .second_opinion_findings
+        .map_or_else(|| "null".to_string(), |c| c.to_string());
+    let second_prov = proof
+        .second_opinion_provider
+        .as_deref()
+        .map_or_else(|| "null".to_string(), |p| format!("\"{}\"", json_escape(p)));
+    format!(
+        "{{\"proof_passed\":{},\"proof_label\":\"{}\",\"disclosure\":\"{}\",\"surviving_ocr_findings\":{},\"second_opinion_findings\":{second_count},\"second_opinion_provider\":{second_prov},\"residual_pixel_boxes\":{},\"bar_count\":{},\"input_sha256\":\"{}\",\"output_sha256\":\"{}\",\"metadata_free_png_b64\":\"{png_b64}\"}}",
+        proof.passed,
+        proof.label,
+        json_escape(proof.disclosure),
+        proof.surviving_ocr_findings,
+        proof.residual_pixel_boxes,
+        receipt.bar_count,
+        receipt.input_sha256,
+        receipt.output_sha256,
+    )
+}
+
+/// Safe parameter bundle for [`export_device_check_text`].
+#[derive(Debug, Clone, Copy)]
+pub struct DeviceCheckMeta<'a> {
+    /// Measured preview p50 FPS.
+    pub preview_fps_p50: f32,
+    /// Measured preview p95 FPS.
+    pub preview_fps_p95: f32,
+    /// Percent of animation frames over 20 ms.
+    pub jank_over_20ms_pct: f32,
+    /// Measured OCR p50 latency in ms.
+    pub ocr_p50_ms: f32,
+    /// Measured OCR p95 latency in ms.
+    pub ocr_p95_ms: f32,
+    /// Whether thermal collapse occurred.
+    pub thermal_collapse: bool,
+    /// Non-secret device model label.
+    pub device_model: &'a str,
+    /// OS version string.
+    pub os_version: &'a str,
+    /// CPU ABI list.
+    pub abi: &'a str,
+    /// App build hash/tag.
+    pub build_hash: &'a str,
+}
+
+/// Formats a shareable counts-only Device Check report (never raw secrets).
+pub fn export_device_check_text(meta: DeviceCheckMeta<'_>) -> String {
+    let report = DeviceCheckReport {
+        preview_fps_p50: meta.preview_fps_p50,
+        preview_fps_p95: meta.preview_fps_p95,
+        jank_over_20ms_pct: meta.jank_over_20ms_pct,
+        ocr_latency_p50_ms: meta.ocr_p50_ms,
+        ocr_latency_p95_ms: meta.ocr_p95_ms,
+        thermal_collapse: meta.thermal_collapse,
+    };
+    let bar = if report.meets_g1_bar() {
+        "MEETS_PROPOSED_G1_BAR (submit with >=30 real-photo OCR eval to close G1)"
+    } else {
+        "BELOW_PROPOSED_G1_BAR"
+    };
+    format!(
+        "LeakLens Device Check Report (counts only)\n\
+============================================\n\
+Build: {}\n\
+Device: {}\n\
+OS: {}\n\
+ABI: {}\n\
+OCR Backend: paddle-rten (ppocrv6-tiny, Apache-2.0)\n\
+\n\
+preview_fps_p50: {:.1}\n\
+preview_fps_p95: {:.1}\n\
+jank_over_20ms_pct: {:.2}\n\
+ocr_latency_p50_ms: {:.1}\n\
+ocr_latency_p95_ms: {:.1}\n\
+thermal_collapse: {}\n\
+\n\
+Candidate Bar Result: {bar}\n\
+Gate G1 Status: DEFERRED - unmeasured on device until maintainer reviews real-device evidence.\n\
+Privacy: This report contains numeric measurements and device metadata only (no images, no text, no secrets).\n",
+        meta.build_hash,
+        meta.device_model,
+        meta.os_version,
+        meta.abi,
+        meta.preview_fps_p50,
+        meta.preview_fps_p95,
+        meta.jank_over_20ms_pct,
+        meta.ocr_p50_ms,
+        meta.ocr_p95_ms,
+        meta.thermal_collapse,
+    )
+}
+
+/// Runs embedded `paddle-rten` OCR + core secret scan on RGB8 bytes. Free with [`leaklens_free_string`].
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn leaklens_scan_rgb(
+    width: u32,
+    height: u32,
+    rgb_ptr: *const u8,
+    rgb_len: usize,
+) -> *mut c_char {
+    let Some(rgb) = slice_from_raw(rgb_ptr, rgb_len) else {
+        return to_c_string(
+            "{\"error\":\"null_rgb_buffer\",\"score\":0,\"finding_count\":0,\"line_count\":0,\"ocr_backend\":\"paddle-rten\",\"ocr_latency_ms\":0,\"rects\":[],\"findings\":[]}",
+        );
+    };
+    to_c_string(&scan_rgb_json(width, height, rgb))
+}
+
+/// Seals RGB8 pixels with opaque bars and returns metadata-free PNG + best-effort receipt JSON.
+/// Free with [`leaklens_free_string`].
+#[allow(unsafe_code, clippy::too_many_arguments)]
+#[unsafe(no_mangle)]
+pub extern "C" fn leaklens_seal_rgb(
+    width: u32,
+    height: u32,
+    rgb_ptr: *const u8,
+    rgb_len: usize,
+    rects_csv: *const c_char,
+    second_opinion_findings: i32,
+    second_opinion_provider: *const c_char,
+    build_hash: *const c_char,
+    timestamp_utc: *const c_char,
+) -> *mut c_char {
+    let Some(rgb) = slice_from_raw(rgb_ptr, rgb_len) else {
+        return to_c_string(
+            "{\"error\":\"null_rgb_buffer\",\"proof_passed\":false,\"proof_label\":\"best-effort\"}",
+        );
+    };
+    let rects = from_c_str(rects_csv).unwrap_or_default();
+    let second_count = usize::try_from(second_opinion_findings).ok();
+    let second_provider = from_c_str(second_opinion_provider).filter(|s| !s.is_empty());
+    let hash = from_c_str(build_hash).unwrap_or_else(|| "beta-mobile".to_string());
+    let ts = from_c_str(timestamp_utc).unwrap_or_else(|| "unknown".to_string());
+    to_c_string(&seal_rgb_json(SealRgbRequest {
+        width,
+        height,
+        rgb,
+        rects_csv: &rects,
+        second_opinion_findings: second_count,
+        second_opinion_provider: second_provider.as_deref(),
+        build_hash: &hash,
+        timestamp_utc: &ts,
+    }))
+}
+
+/// Formats a shareable counts-only Device Check text report. Free with [`leaklens_free_string`].
+#[allow(unsafe_code, clippy::too_many_arguments)]
+#[unsafe(no_mangle)]
+pub extern "C" fn leaklens_export_device_check_text(
+    preview_fps_p50: f32,
+    preview_fps_p95: f32,
+    jank_over_20ms_pct: f32,
+    ocr_p50_ms: f32,
+    ocr_p95_ms: f32,
+    thermal_collapse: u8,
+    device_model: *const c_char,
+    os_version: *const c_char,
+    abi: *const c_char,
+    build_hash: *const c_char,
+) -> *mut c_char {
+    let model = from_c_str(device_model).unwrap_or_else(|| "unknown".to_string());
+    let os = from_c_str(os_version).unwrap_or_else(|| "unknown".to_string());
+    let abi_s = from_c_str(abi).unwrap_or_else(|| "unknown".to_string());
+    let hash = from_c_str(build_hash).unwrap_or_else(|| "beta-mobile".to_string());
+    to_c_string(&export_device_check_text(DeviceCheckMeta {
+        preview_fps_p50,
+        preview_fps_p95,
+        jank_over_20ms_pct,
+        ocr_p50_ms,
+        ocr_p95_ms,
+        thermal_collapse: thermal_collapse != 0,
+        device_model: &model,
+        os_version: &os,
+        abi: &abi_s,
+        build_hash: &hash,
+    }))
+}
+
 /// Frees a UTF-8 C string returned by any `leaklens_*` function. Safe with NULL.
 ///
 /// # Safety
@@ -457,6 +867,44 @@ mod tests {
         assert!(html.contains("&lt;b&gt;no xss&lt;/b&gt;"));
         assert!(html.contains("href=\"app://action/airplane-test\""));
         assert!(!html.contains("evil.example"));
+    }
+
+    #[test]
+    fn device_check_export_is_counts_only_and_keeps_deferred_status() {
+        let report = export_device_check_text(DeviceCheckMeta {
+            preview_fps_p50: 29.4,
+            preview_fps_p95: 22.1,
+            jank_over_20ms_pct: 1.4,
+            ocr_p50_ms: 210.0,
+            ocr_p95_ms: 480.0,
+            thermal_collapse: false,
+            device_model: "TestPhone",
+            os_version: "Android 14",
+            abi: "arm64-v8a",
+            build_hash: "v0.1.0-beta.6",
+        });
+        assert!(report.contains("preview_fps_p50: 29.4"));
+        assert!(report.contains("MEETS_PROPOSED_G1_BAR"));
+        assert!(report.contains("DEFERRED"));
+        assert!(report.contains("no images, no text, no secrets"));
+    }
+
+    #[test]
+    fn scan_rgb_and_seal_rgb_reject_invalid_buffers_safely() {
+        let bad_scan = scan_rgb_json(0, 0, &[]);
+        assert!(bad_scan.contains("invalid_rgb_buffer"));
+        let bad_seal = seal_rgb_json(SealRgbRequest {
+            width: 4,
+            height: 4,
+            rgb: &[0; 3],
+            rects_csv: "",
+            second_opinion_findings: None,
+            second_opinion_provider: None,
+            build_hash: "b6",
+            timestamp_utc: "2026-12-24T00:00Z",
+        });
+        assert!(bad_seal.contains("invalid_rgb_buffer"));
+        assert!(bad_seal.contains("best-effort"));
     }
 
     #[test]

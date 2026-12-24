@@ -22,13 +22,18 @@ impl ResidualCheck {
     }
 }
 
-/// Best-effort Redaction Proof outcome combining OCR re-scan + pixel check.
+/// Best-effort Redaction Proof outcome combining OCR re-scan + pixel check
+/// plus an optional platform-native second-opinion OCR pass (off by default).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RedactionProof {
-    /// True only when both OCR re-scan and pixel residual check pass.
+    /// True only when primary OCR, optional second-opinion OCR, and pixel residual check pass.
     pub passed: bool,
-    /// Surviving detector findings from OCR re-scan.
+    /// Surviving detector findings from primary `paddle-rten` OCR re-scan.
     pub surviving_ocr_findings: usize,
+    /// Surviving detector findings from optional platform-native second-opinion OCR.
+    pub second_opinion_findings: Option<usize>,
+    /// Provider label of the optional second-opinion OCR backend (if enabled).
+    pub second_opinion_provider: Option<String>,
     /// Boxes flagged by the secondary pixel-level residual check.
     pub residual_pixel_boxes: usize,
     /// Mandatory honesty label (`"best-effort"`).
@@ -147,14 +152,116 @@ pub fn evaluate_redaction_proof(
     surviving_ocr_findings: usize,
     residual: &ResidualCheck,
 ) -> RedactionProof {
-    let passed = surviving_ocr_findings == 0 && residual.is_clean();
+    evaluate_redaction_proof_with_second_opinion(surviving_ocr_findings, None, None, residual)
+}
+
+/// Evaluates best-effort Redaction Proof with an optional platform-native
+/// second-opinion OCR finding count (e.g. bundled ML Kit or Apple Vision).
+#[must_use]
+pub fn evaluate_redaction_proof_with_second_opinion(
+    surviving_ocr_findings: usize,
+    second_opinion_findings: Option<usize>,
+    second_opinion_provider: Option<&str>,
+    residual: &ResidualCheck,
+) -> RedactionProof {
+    let second_ok = second_opinion_findings.is_none_or(|count| count == 0);
+    let passed = surviving_ocr_findings == 0 && second_ok && residual.is_clean();
     RedactionProof {
         passed,
         surviving_ocr_findings,
+        second_opinion_findings,
+        second_opinion_provider: second_opinion_provider.map(str::to_string),
         residual_pixel_boxes: residual.flagged_box_indices.len(),
         label: "best-effort",
         disclosure: "Best-effort check: cannot prove absence of text the OCR cannot read.",
     }
+}
+
+/// Re-encodes raw RGB8 pixels as a fresh, metadata-free PNG (ONLY `IHDR`,
+/// `IDAT`, and `IEND` chunks — zero EXIF, XMP, ICC, GPS, or text chunks).
+#[must_use]
+pub fn reencode_metadata_free_png(width: u32, height: u32, rgb: &[u8]) -> Option<Vec<u8>> {
+    let w = usize::try_from(width).ok()?;
+    let h = usize::try_from(height).ok()?;
+    let expected = w.checked_mul(h)?.checked_mul(3)?;
+    if width == 0 || height == 0 || rgb.len() != expected {
+        return None;
+    }
+
+    // Build raw filtered scanlines (filter byte 0 = None per row).
+    let row_bytes = w.checked_mul(3)?;
+    let raw_len = h.checked_mul(row_bytes.checked_add(1)?)?;
+    let mut scanlines = Vec::with_capacity(raw_len);
+    for row in rgb.chunks_exact(row_bytes) {
+        scanlines.push(0_u8);
+        scanlines.extend_from_slice(row);
+    }
+
+    // Wrap scanlines in a valid zlib stream using stored (uncompressed) DEFLATE blocks.
+    let mut zlib = Vec::with_capacity(scanlines.len() + (scanlines.len() / 65535 + 1) * 5 + 6);
+    zlib.push(0x78); // CMF: deflate, 32K window
+    zlib.push(0x01); // FLG: no preset dict, fastest
+    let chunks: Vec<&[u8]> = if scanlines.is_empty() {
+        vec![&[]]
+    } else {
+        scanlines.chunks(65535).collect()
+    };
+    for (idx, chunk) in chunks.iter().enumerate() {
+        let is_final = u8::from(idx + 1 == chunks.len());
+        let len = u16::try_from(chunk.len()).ok()?;
+        let nlen = !len;
+        zlib.push(is_final);
+        zlib.extend_from_slice(&len.to_le_bytes());
+        zlib.extend_from_slice(&nlen.to_le_bytes());
+        zlib.extend_from_slice(chunk);
+    }
+    zlib.extend_from_slice(&adler32(&scanlines).to_be_bytes());
+
+    let mut out = Vec::with_capacity(8 + 25 + zlib.len() + 12 + 12);
+    out.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]); // PNG signature
+
+    let mut ihdr = [0_u8; 13];
+    ihdr[0..4].copy_from_slice(&width.to_be_bytes());
+    ihdr[4..8].copy_from_slice(&height.to_be_bytes());
+    ihdr[8] = 8; // bit depth
+    ihdr[9] = 2; // color type: RGB
+    write_png_chunk(&mut out, *b"IHDR", &ihdr);
+    write_png_chunk(&mut out, *b"IDAT", &zlib);
+    write_png_chunk(&mut out, *b"IEND", &[]);
+    Some(out)
+}
+
+fn write_png_chunk(out: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
+    let len = u32::try_from(data.len()).unwrap_or(0);
+    out.extend_from_slice(&len.to_be_bytes());
+    out.extend_from_slice(&kind);
+    out.extend_from_slice(data);
+    let mut crc_input = Vec::with_capacity(4 + data.len());
+    crc_input.extend_from_slice(&kind);
+    crc_input.extend_from_slice(data);
+    out.extend_from_slice(&crc32_ieee(&crc_input).to_be_bytes());
+}
+
+fn adler32(bytes: &[u8]) -> u32 {
+    let mut s1 = 1_u32;
+    let mut s2 = 0_u32;
+    for &b in bytes {
+        s1 = (s1 + u32::from(b)) % 65_521;
+        s2 = (s2 + s1) % 65_521;
+    }
+    (s2 << 16) | s1
+}
+
+fn crc32_ieee(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffff_u32;
+    for &b in bytes {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            let mask = 0_u32.wrapping_sub(crc & 1);
+            crc = (crc >> 1) ^ (0xedb8_8320 & mask);
+        }
+    }
+    !crc
 }
 
 /// Builds a content-free Redaction Receipt with SHA-256 hashes and counts.
@@ -268,5 +375,45 @@ mod tests {
         let proof = evaluate_redaction_proof(0, &residual);
         assert!(!proof.passed);
         assert_eq!(proof.residual_pixel_boxes, 1);
+    }
+
+    #[test]
+    fn second_opinion_failure_blocks_proof_and_png_has_zero_metadata_chunks() {
+        let orig = synthetic_secret_frame(64, 32);
+        let box_a = PixelRect {
+            x: 0.0,
+            y: 0.0,
+            width: 64.0,
+            height: 32.0,
+        };
+        let sealed = seal_rgb_with_bars(64, 32, &orig, &[box_a], 0.0);
+        let residual = residual_contrast_check(64, 32, &sealed, &[box_a]);
+        let proof = super::evaluate_redaction_proof_with_second_opinion(
+            0,
+            Some(1),
+            Some("ios-vision"),
+            &residual,
+        );
+        assert!(!proof.passed);
+        assert_eq!(proof.second_opinion_findings, Some(1));
+        assert_eq!(proof.label, "best-effort");
+
+        let png = super::reencode_metadata_free_png(64, 32, &sealed).unwrap_or_default();
+        assert!(png.len() > 8);
+        assert_eq!(&png[0..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+        let mut cursor = 8_usize;
+        let mut chunks = Vec::new();
+        while cursor + 8 <= png.len() {
+            let len = u32::from_be_bytes([
+                png[cursor],
+                png[cursor + 1],
+                png[cursor + 2],
+                png[cursor + 3],
+            ]) as usize;
+            let kind = &png[cursor + 4..cursor + 8];
+            chunks.push(String::from_utf8_lossy(kind).into_owned());
+            cursor += 12 + len;
+        }
+        assert_eq!(chunks, vec!["IHDR", "IDAT", "IEND"]);
     }
 }
