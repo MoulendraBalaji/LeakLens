@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build/publish (e.g. v0.1.0-beta.2)"
+        description: "Release tag to build/publish (e.g. v0.1.0-beta.3)"
         required: false
-        default: "v0.1.0-beta.2"
+        default: "v0.1.0-beta.3"
 
 permissions:
   contents: read
@@ -40,6 +40,12 @@ jobs:
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
+
+      - name: Setup JDK 17 for Gradle 8.11.1
+        uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
+        with:
+          distribution: temurin
+          java-version: "17"
 
       - name: Setup Gradle 8.11.1
         uses: gradle/actions/setup-gradle@06832c7b30a0129d7fb559bcc6e43d26f6374244 # v4.3.1
@@ -99,6 +105,7 @@ jobs:
   build-ios:
     name: Build iOS IPA (air-gap verified, macOS)
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
