@@ -205,7 +205,7 @@ struct ContentView: View {
         activeW = width
         activeH = height
         let json = rgb.withUnsafeBufferPointer { buf in
-            rustString(leaklens_scan_rgb(UInt32(width), UInt32(height), buf.baseAddress, buf.count))
+            rustString(leaklens_scan_rgb(UInt32(width), UInt32(height), buf.baseAddress, UInt(buf.count)))
         }
         let sc = extractInt(json, key: "\"score\":")
         let count = extractInt(json, key: "\"finding_count\":")
@@ -241,7 +241,7 @@ struct ContentView: View {
                 prov.withCString { pPtr in
                     "v0.1.0-beta.6".withCString { hPtr in
                         "ios-local".withCString { tPtr in
-                            rustString(leaklens_seal_rgb(UInt32(activeW), UInt32(activeH), buf.baseAddress, buf.count, rPtr, visionCount, pPtr, hPtr, tPtr))
+                            rustString(leaklens_seal_rgb(UInt32(activeW), UInt32(activeH), buf.baseAddress, UInt(buf.count), rPtr, visionCount, pPtr, hPtr, tPtr))
                         }
                     }
                 }
@@ -294,7 +294,7 @@ struct ContentView: View {
         let probe = [UInt8](repeating: 240, count: 160 * 64 * 3)
         let start = CFAbsoluteTimeGetCurrent()
         _ = probe.withUnsafeBufferPointer { buf in
-            rustString(leaklens_scan_rgb(160, 64, buf.baseAddress, buf.count))
+            rustString(leaklens_scan_rgb(160, 64, buf.baseAddress, UInt(buf.count)))
         }
         let ms = Float((CFAbsoluteTimeGetCurrent() - start) * 1000.0)
         let report = UIDevice.current.model.withCString { mPtr in
@@ -484,7 +484,7 @@ final class InMemoryCameraController: NSObject, ObservableObject, AVCaptureVideo
         }
         latestFrame = (w, h, rgb)
         let json = rgb.withUnsafeBufferPointer { buf in
-            rustString(leaklens_scan_rgb(UInt32(w), UInt32(h), buf.baseAddress, buf.count))
+            rustString(leaklens_scan_rgb(UInt32(w), UInt32(h), buf.baseAddress, UInt(buf.count)))
         }
         if let range = json.range(of: "\"score\":") {
             let digits = json[range.upperBound...].prefix { $0.isNumber }
