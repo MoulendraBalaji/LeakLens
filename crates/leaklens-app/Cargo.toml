@@ -6,10 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "LeakLens Dioxus app shell (Stage 1 stub)"
+description = "LeakLens SQUINT design system, Rotary Dial & UI state machines, and HTML/SVG renderer (ADR-0015)"
 
 [dependencies]
 
 [lints]
 workspace = true
-

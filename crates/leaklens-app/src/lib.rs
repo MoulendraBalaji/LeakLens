@@ -1,16 +1,20 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
-//! `LeakLens` application shell — SQUINT design system and pure-Rust views.
+//! `LeakLens` application crate — SQUINT design system, pure-Rust UI state
+//! machines (Rotary Dial, Triage Deck, Presence), and HTML/SVG renderer.
 //!
-//! No networking crates, zero remote assets, zero `unsafe`. Renders strict-CSP
-//! semantic HTML/SVG/CSS documents for the webview shell, desktop component
-//! gallery, headless screenshot packs, and motion filmstrip checks.
+//! Per `ADR-0015` (Path B), mobile WebViews pair this crate with a small,
+//! audited local runtime (`assets/js/app.js`, `<= 400` lines, zero networking
+//! APIs, strict CSP `default-src 'none'; script-src 'self'`) to patch the DOM
+//! in place with zero full-page reloads.
 
+/// Pure-Rust telephone-style Rotary Dial state machine and geometry.
+pub mod dial;
 /// Motion tokens, `SQUINT` eye states, `Presence`, and `LensRing`.
 pub mod motion;
 /// PROVE diagnostics, Device Check, offline runbooks, and opt-in masked history.
 pub mod prove;
-/// Pure-Rust HTML/SVG renderer for every route and the component gallery.
+/// Semantic HTML/SVG fragment renderer for routes and the component gallery.
 pub mod render;
 /// Airlock share-target validation and ephemeral Burn Session.
 pub mod seal;
@@ -22,10 +26,9 @@ pub mod triage;
 pub mod voice;
 
 /// Strict Content-Security-Policy applied to every in-app webview page.
-pub const WEBVIEW_CSP: &str =
-    "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:;";
+pub const WEBVIEW_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:;";
 
-/// Marker indicating the Stage 4 application shell is ready.
+/// Marker indicating the Stage 13 application crate is ready.
 pub const fn app_shell_ready() -> bool {
     true
 }
@@ -35,9 +38,11 @@ mod tests {
     use super::{WEBVIEW_CSP, app_shell_ready};
 
     #[test]
-    fn app_stub_is_ready() {
+    fn app_crate_is_ready_with_strict_csp() {
         assert!(app_shell_ready());
         assert!(WEBVIEW_CSP.contains("default-src 'none'"));
+        assert!(WEBVIEW_CSP.contains("script-src 'self'"));
         assert!(!WEBVIEW_CSP.contains("http"));
+        assert!(!WEBVIEW_CSP.contains("unsafe-eval"));
     }
 }
