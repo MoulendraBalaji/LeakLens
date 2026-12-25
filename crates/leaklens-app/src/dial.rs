@@ -27,7 +27,7 @@ pub enum DialAction {
     Look,
     /// 2 — Explicit clipboard paste into editor.
     Paste,
-    /// 3 — Open Camera2 / AVFoundation Live Lens.
+    /// 3 — Open Camera2 / `AVFoundation` Live Lens.
     Camera,
     /// 4 — Open system photo gallery picker.
     Gallery,
@@ -294,9 +294,8 @@ impl DialStateMachine {
         if self.active_pointer != Some(pointer_id) {
             return 0;
         }
-        let action = match self.phase {
-            DialPhase::Armed(a) | DialPhase::Dragging { action: a, .. } => a,
-            _ => return 0,
+        let (DialPhase::Armed(action) | DialPhase::Dragging { action, .. }) = self.phase else {
+            return 0;
         };
         if self.reduced_motion {
             return 0;

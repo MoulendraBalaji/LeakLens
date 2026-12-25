@@ -3,7 +3,7 @@
 //! `LeakLens` application crate — SQUINT design system, pure-Rust UI state
 //! machines (Rotary Dial, Triage Deck, Presence), and HTML/SVG renderer.
 //!
-//! Per `ADR-0015` (Path B), mobile WebViews pair this crate with a small,
+//! Per `ADR-0015` (Path B), mobile `WebViews` pair this crate with a small,
 //! audited local runtime (`assets/js/app.js`, `<= 400` lines, zero networking
 //! APIs, strict CSP `default-src 'none'; script-src 'self'`) to patch the DOM
 //! in place with zero full-page reloads.
