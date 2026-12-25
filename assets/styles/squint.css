@@ -53,8 +53,10 @@
   --font-num: "Doto", monospace;
   --font-mono: "Martian Mono", monospace;
 
-  /* Radii: hard square, full pill, circle, single 28px sheet squircle */
+  /* Radii: semi-rounded floating surfaces & controls + pill, circle, sheet squircle */
   --radius-square: 0px;
+  --radius-btn: 16px;
+  --radius-card: 20px;
   --radius-pill: 9999px;
   --radius-circle: 50%;
   --radius-sheet: 28px;
@@ -307,14 +309,14 @@ p {
   width: 100%;
 }
 
-/* Flat panel + cards (2px ink outline, 0 radius) */
+/* Floating semi-rounded panels + cards (2px outline, 20px radius) */
 .panel {
   width: 100%;
   background: var(--surface);
   color: var(--ink);
   border: 2px solid var(--ink);
-  border-radius: var(--radius-square);
-  padding: 16px;
+  border-radius: var(--radius-card);
+  padding: 18px;
 }
 
 [data-theme="night"] .panel {
@@ -442,7 +444,7 @@ a.brand-mark {
 
 .btn-square {
   padding: 10px 18px;
-  border-radius: var(--radius-square);
+  border-radius: var(--radius-btn);
   background: var(--ink);
   color: var(--bone);
 }
@@ -893,7 +895,7 @@ a.brand-mark {
   background: var(--bone);
   color: var(--ink);
   border: 2px solid var(--ink);
-  border-radius: var(--radius-square);
+  border-radius: var(--radius-card);
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -908,8 +910,9 @@ a.brand-mark {
 }
 
 .pip {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-pill);
   border: 2px solid var(--ink);
   background: transparent;
 }
@@ -1128,20 +1131,21 @@ a.brand-mark {
   width: 100%;
 }
 
-/* In-page private Editor */
+/* In-page private Editor (floating semi-rounded surface + floating action bar) */
 .editor-panel {
   width: 100%;
-  background: var(--surface);
+  background: transparent;
   color: var(--ink);
-  border: 2px solid var(--ink);
-  border-radius: var(--radius-square);
-  overflow: hidden;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: visible;
 }
 
 [data-theme="night"] .editor-panel {
-  background: var(--ink);
+  background: transparent;
   color: var(--bone);
-  border-color: var(--bone);
 }
 
 .editor-body {
@@ -1151,9 +1155,17 @@ a.brand-mark {
   min-height: 156px;
   max-height: 256px;
   overflow-y: auto;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-card);
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.5;
+}
+
+[data-theme="night"] .editor-body {
+  background: var(--ink);
+  border-color: var(--ink-700);
 }
 
 .editor-gutter {
@@ -1209,7 +1221,7 @@ a.brand-mark {
 .sticker-mark {
   background: var(--flare);
   color: var(--ink);
-  border-radius: var(--radius-square);
+  border-radius: var(--radius-btn);
 }
 
 .empty-row {
@@ -1217,68 +1229,70 @@ a.brand-mark {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
-  border-top: 2px solid var(--ink);
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-btn);
 }
 
 [data-theme="night"] .empty-row {
-  border-top-color: var(--ink-700);
+  background: var(--ink-700);
+  border-color: var(--ink-700);
 }
 
 .empty-copy {
   font-size: 11px;
-  opacity: 0.78;
+  opacity: 0.85;
 }
 
 .editor-bar {
   display: grid;
   grid-template-columns: 1fr 1fr 1.25fr;
-  gap: 8px;
-  padding: 10px;
-  border-top: 2px solid var(--ink);
-  background: var(--surface-alt);
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 [data-theme="night"] .editor-bar {
-  background: var(--ink-700);
-  border-top-color: var(--bone);
+  background: transparent;
 }
 
 .editor-btn {
-  padding: 10px 8px;
+  padding: 12px 10px;
   min-width: 0;
   width: 100%;
   font-size: 12px;
+  border-radius: var(--radius-btn);
 }
 
-/* Segmented control */
+/* Segmented control (floating semi-rounded pills) */
 .seg-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
   border: 2px solid var(--ink);
+  border-radius: var(--radius-pill);
   background: var(--bone);
 }
 
 [data-theme="night"] .seg-row {
-  border-color: var(--bone);
+  border-color: var(--ink-700);
   background: var(--ink-700);
 }
 
 .seg-btn {
+  min-height: 44px;
   border: 0;
-  border-right: 2px solid var(--ink);
-  background: var(--bone);
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--ink);
 }
 
 [data-theme="night"] .seg-btn {
-  background: var(--ink-700);
+  background: transparent;
   color: var(--bone);
-  border-right-color: var(--bone);
-}
-
-.seg-btn:last-child {
-  border-right: 0;
 }
 
 .seg-btn.is-on {
@@ -1313,6 +1327,8 @@ a.brand-mark {
 
 .receipt {
   border-bottom: 0;
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
 }
 
 .receipt-head {
@@ -1504,8 +1520,9 @@ a.brand-mark {
 .list-row {
   width: 100%;
   text-align: left;
-  padding: 12px 16px;
+  padding: 14px 18px;
   border: 2px solid var(--bone);
+  border-radius: var(--radius-btn);
   background: var(--ink-700);
   color: var(--bone);
   white-space: normal;
@@ -1536,8 +1553,8 @@ a.brand-mark {
   background: var(--ink);
   color: var(--bone);
   border: 2px solid var(--bone);
-  border-radius: var(--radius-square);
-  padding: 12px 14px;
+  border-radius: var(--radius-btn);
+  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1553,9 +1570,9 @@ a.brand-mark {
   width: 100%;
   min-height: 48px;
   margin-top: 10px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border: 2px solid var(--ink);
-  border-radius: var(--radius-square);
+  border-radius: var(--radius-btn);
   background: var(--bone);
   color: var(--ink);
   font-family: var(--font-mono);
