@@ -10,6 +10,7 @@ use image::{RgbaImage, imageops};
 use leaklens_app::motion::{EyeState, Route};
 use leaklens_app::render::{ViewModel, render_page};
 use leaklens_app::theme::Theme;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -123,24 +124,30 @@ pub fn motion_film(root: &Path) -> Result<()> {
 
     let cases: [(&str, Route, EyeState, bool); 4] = [
         ("iris-wipe", Route::Measure, EyeState::Idle, true),
-        ("scene-entry", Route::Measure, EyeState::Curious, false),
-        ("seal-slam", Route::Seal, EyeState::SealSlam, false),
+        ("dial-open", Route::Measure, EyeState::Curious, false),
+        ("triage-swipe", Route::Triage, EyeState::Squint, false),
         ("receipt-print", Route::Receipt, EyeState::Proud, false),
     ];
 
     for (name, route, eye, iris_active) in cases {
         let mut frames: Vec<RgbaImage> = Vec::with_capacity(FILM_TIMES_MS.len());
-        let outgoing_html = render_page(&ViewModel {
-            theme: Theme::Daylight,
-            route,
-            eye_state: eye,
-            score: 42,
-            finding_count: 3,
-            build_hash: "beta-local".to_string(),
-            sbom_count: 177,
-            iris_active,
-            css_href: css_url.clone(),
-        });
+        let outgoing_html = if name == "dial-open" {
+            render_dial_film_html(&css_url)
+        } else if name == "triage-swipe" {
+            render_triage_film_html(&css_url)
+        } else {
+            render_page(&ViewModel {
+                theme: Theme::Daylight,
+                route,
+                eye_state: eye,
+                score: 42,
+                finding_count: 3,
+                build_hash: "beta-local".to_string(),
+                sbom_count: 177,
+                iris_active,
+                css_href: css_url.clone(),
+            })
+        };
         let incoming_seal_html = if name == "iris-wipe" {
             Some(render_page(&ViewModel {
                 theme: Theme::Daylight,
@@ -206,6 +213,83 @@ pub fn motion_film(root: &Path) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn render_dial_film_html(css_url: &str) -> String {
+    let holes = [
+        ("1", "LOOK", 15.0_f32),
+        ("2", "PST", 45.0),
+        ("3", "CAM", 75.0),
+        ("4", "GAL", 105.0),
+        ("5", "FILE", 135.0),
+        ("6", "DIFF", 165.0),
+        ("7", "SEAL", 195.0),
+        ("8", "VLT", 225.0),
+        ("9", "PRV", 255.0),
+        ("0", "SET", 285.0),
+    ];
+    let mut holes_html = String::new();
+    for (digit, label, deg) in holes {
+        let rad = deg.to_radians();
+        let left = 104.0_f32.mul_add(rad.sin(), 150.0) - 24.0;
+        let top = 104.0_f32.mul_add(-rad.cos(), 150.0) - 24.0;
+        let _ = write!(
+            holes_html,
+            r#"<div class="dial-hole" style="left:{left:.1}px;top:{top:.1}px"><span class="hole-d">{digit}</span><span class="hole-l">{label}</span></div>"#
+        );
+    }
+    format!(
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="{css_url}">
+<style>
+.dial-scrim {{ width: 360px !important; max-width: 360px !important; height: 800px !important; right: auto !important; bottom: auto !important; }}
+@keyframes dial-spin-demo {{
+  0% {{ transform: scale(0.35) rotate(0deg); opacity: 0.25; }}
+  35% {{ transform: scale(1) rotate(0deg); opacity: 1; }}
+  70% {{ transform: scale(1) rotate(135deg); opacity: 1; }}
+  100% {{ transform: scale(1) rotate(0deg); opacity: 1; }}
+}}
+.film-disc {{ animation: dial-spin-demo var(--dur-hero) var(--ease-out) forwards; }}
+</style></head>
+<body data-theme="daylight" data-pillar="measure">
+<div class="dial-scrim">
+  <div class="dial-stage">
+    <div class="dial-disc film-disc">
+      <div class="dial-center"><div class="squint-eye eye-compact" data-state="curious"><div class="eye-pupil-bar"></div></div></div>
+      {holes_html}
+    </div>
+    <div class="dial-stop"></div>
+  </div>
+</div>
+</body></html>"#
+    )
+}
+
+fn render_triage_film_html(css_url: &str) -> String {
+    format!(
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="{css_url}">
+<style>
+@keyframes swipe-seal-demo {{
+  0% {{ transform: translateX(0px) rotate(0deg); opacity: 1; }}
+  60% {{ transform: translateX(118px) rotate(9deg); opacity: 1; }}
+  100% {{ transform: translateX(260px) rotate(14deg); opacity: 0.15; }}
+}}
+.film-card {{ animation: swipe-seal-demo var(--dur-hero) var(--ease-snap) forwards; }}
+</style></head>
+<body data-theme="daylight" data-pillar="measure">
+<main class="app-shell">
+  <section class="read-band">
+    <header class="topbar"><span class="brand-mark">LeakLens / TRIAGE</span><span class="status-badge">1/3</span></header>
+    <h1 class="headline-hero">One by one.</h1>
+    <div class="triage-pips"><span class="pip pip-done"></span><span class="pip"></span><span class="pip"></span></div>
+    <article class="triage-card film-card">
+      <span class="mono">aws-access-key-id · HIGH</span>
+      <p>Verify characters before sealing. Span 6–26.</p>
+      <span class="seal-bar-stamp" style="width:72%"></span>
+    </article>
+  </section>
+</main>
+</body></html>"#
+    )
 }
 
 fn motion_freeze_style(name: &str, t: u32, delay_override: Option<u32>) -> String {

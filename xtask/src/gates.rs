@@ -57,8 +57,170 @@ const DEVICE_DEPENDENT_FEATURES: [&str; 5] = ["P0.3", "P0.4", "P0.7", "P0.8", "P
 pub fn run_all(root: &Path) -> Result<()> {
     check_motion_gate(root)?;
     check_features_gate(root)?;
+    check_js_runtime_gate(root)?;
+    check_actions_gate(root)?;
+    check_contrast_gate()?;
     check_no_legacy_ocrs_in_default(root)?;
     Ok(())
+}
+
+/// Validates the audited local JS runtime (`assets/js/app.js`) per ADR-0015.
+pub fn check_js_runtime_gate(root: &Path) -> Result<()> {
+    let path = root.join("assets").join("js").join("app.js");
+    let raw =
+        fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+    let lines = raw.lines().count();
+    if lines > 400 {
+        bail!("assets/js/app.js is {lines} lines (ADR-0015 Path B cap is 400 lines)");
+    }
+    let forbidden = [
+        "fetch(",
+        "XMLHttpRequest",
+        "WebSocket",
+        "EventSource",
+        "sendBeacon",
+        "eval(",
+        "new Function",
+    ];
+    for pat in forbidden {
+        if raw.contains(pat) {
+            bail!("assets/js/app.js contains forbidden token '{pat}'");
+        }
+    }
+    for (i, line) in raw.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('*') || trimmed.starts_with("/*") || trimmed.starts_with("//") {
+            continue;
+        }
+        let without_svg_ns = trimmed.replace("http://www.w3.org/2000/svg", "");
+        if without_svg_ns.contains("http://") || without_svg_ns.contains("https://") {
+            bail!("assets/js/app.js line {} references a remote URL", i + 1);
+        }
+    }
+    println!("gate js-runtime: OK ({lines}/400 lines, zero network APIs)");
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct ActionsManifest {
+    action: Vec<ActionEntry>,
+}
+
+#[derive(Deserialize)]
+struct ActionEntry {
+    id: String,
+    handler: String,
+    expected_result: String,
+    test: String,
+}
+
+/// Validates `actions.toml` covers every interactive `data-action` in `assets/js/app.js`.
+pub fn check_actions_gate(root: &Path) -> Result<()> {
+    let path = root.join("actions.toml");
+    let raw =
+        fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+    let manifest: ActionsManifest =
+        toml::from_str(&raw).with_context(|| "invalid actions.toml syntax")?;
+    let mut ids: HashSet<&str> = HashSet::new();
+    for entry in &manifest.action {
+        if entry.handler.trim().is_empty()
+            || entry.expected_result.trim().is_empty()
+            || entry.test.trim().is_empty()
+        {
+            bail!(
+                "actions.toml entry '{}' must declare non-empty handler, expected_result, and test",
+                entry.id
+            );
+        }
+        ids.insert(entry.id.as_str());
+    }
+
+    let js = fs::read_to_string(root.join("assets").join("js").join("app.js"))?;
+    let marker = "\"data-action\": \"";
+    let mut rest = js.as_str();
+    while let Some(idx) = rest.find(marker) {
+        let after = &rest[idx + marker.len()..];
+        let Some(end) = after.find('"') else {
+            break;
+        };
+        let action_id = &after[..end];
+        rest = &after[end + 1..];
+        // Dynamic prefixes ("toggle-", "theme-") are expanded explicitly below.
+        if action_id == "toggle-" || action_id == "theme-" {
+            continue;
+        }
+        if !ids.contains(action_id) {
+            bail!("actions.toml missing entry for data-action '{action_id}' in assets/js/app.js");
+        }
+    }
+    for dynamic in [
+        "theme-system",
+        "theme-daylight",
+        "theme-night",
+        "toggle-reducedMotion",
+        "toggle-actionsAsList",
+        "toggle-localSound",
+        "toggle-piiPack",
+        "toggle-secondOpinionOcr",
+    ] {
+        if !ids.contains(dynamic) {
+            bail!("actions.toml missing dynamic action '{dynamic}'");
+        }
+    }
+    println!(
+        "gate actions: OK ({} actions mapped)",
+        manifest.action.len()
+    );
+    Ok(())
+}
+
+/// Numerically verifies WCAG AA (>= 4.5:1) contrast for all pillar × theme pairs.
+pub fn check_contrast_gate() -> Result<()> {
+    let pairs = [
+        ("daylight/measure", "#111110", "#FF4B1F"),
+        ("daylight/seal", "#F2EEE6", "#1F3BFF"),
+        ("daylight/prove", "#111110", "#BFF3D2"),
+        ("night/measure", "#FF4B1F", "#0E0E0D"),
+        ("night/seal", "#5C73FF", "#0E0E0D"),
+        ("night/prove", "#BFF3D2", "#0E0E0D"),
+        ("night/body", "#F2EEE6", "#0E0E0D"),
+        ("panel/bone", "#111110", "#F2EEE6"),
+    ];
+    for (name, fg, bg) in pairs {
+        let ratio = contrast_ratio(fg, bg)?;
+        if ratio < 4.5 {
+            bail!("contrast gate failed for {name}: {ratio:.2}:1 (< 4.5:1 AA)");
+        }
+    }
+    println!(
+        "gate contrast: OK ({} pillar/theme pairs >= 4.5:1 AA)",
+        pairs.len()
+    );
+    Ok(())
+}
+
+fn contrast_ratio(fg: &str, bg: &str) -> Result<f64> {
+    let l1 = relative_luminance(fg)?;
+    let l2 = relative_luminance(bg)?;
+    let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
+    Ok((hi + 0.05) / (lo + 0.05))
+}
+
+fn relative_luminance(hex: &str) -> Result<f64> {
+    let h = hex.trim_start_matches('#');
+    if h.len() != 6 {
+        bail!("invalid hex color '{hex}'");
+    }
+    let ch = |range| -> Result<f64> {
+        let v = f64::from(u8::from_str_radix(&h[range], 16)?);
+        let s = v / 255.0;
+        Ok(if s <= 0.03928 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        })
+    };
+    Ok(0.0722_f64.mul_add(ch(4..6)?, 0.7152_f64.mul_add(ch(2..4)?, 0.2126 * ch(0..2)?)))
 }
 
 /// Validates `motion.toml` completeness and `assets/styles/squint.css` rules.
@@ -215,7 +377,81 @@ fn check_css_compositor_and_tokens(css: &str) -> Result<()> {
             );
         }
     }
+
+    check_css_tokens(&cleaned)
+}
+
+fn check_css_tokens(cleaned: &str) -> Result<()> {
+    // Enforce raw hex only inside :root, allowed radii, and token-only fonts.
+    let mut in_root = false;
+    let mut in_font_face = false;
+    for (lineno, line) in cleaned.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.starts_with(":root") {
+            in_root = true;
+        } else if trimmed.starts_with("@font-face") {
+            in_font_face = true;
+        }
+        if !in_root && !in_font_face && contains_raw_hex(trimmed) {
+            bail!(
+                "squint.css line {}: raw hex color outside :root ('{trimmed}')",
+                lineno + 1
+            );
+        }
+        if trimmed.starts_with("border-radius:") {
+            let val = trimmed
+                .trim_start_matches("border-radius:")
+                .trim()
+                .trim_end_matches(';');
+            let allowed = [
+                "0",
+                "0px",
+                "9999px",
+                "50%",
+                "28px",
+                "var(--radius-square)",
+                "var(--radius-pill)",
+                "var(--radius-circle)",
+                "var(--radius-sheet)",
+            ];
+            if !allowed.contains(&val) {
+                bail!(
+                    "squint.css line {}: forbidden border-radius '{val}'",
+                    lineno + 1
+                );
+            }
+        }
+        if !in_root && !in_font_face && trimmed.starts_with("font-family:") {
+            let val = trimmed.trim_start_matches("font-family:").trim();
+            if !val.starts_with("var(--font-") {
+                bail!(
+                    "squint.css line {}: font-family must use a --font-* token ('{val}')",
+                    lineno + 1
+                );
+            }
+        }
+        if trimmed.contains('}') {
+            in_root = false;
+            in_font_face = false;
+        }
+    }
     Ok(())
+}
+
+fn contains_raw_hex(line: &str) -> bool {
+    let bytes = line.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'#' {
+            let hex_len = bytes[i + 1..]
+                .iter()
+                .take_while(|c| c.is_ascii_hexdigit())
+                .count();
+            if hex_len == 3 || hex_len == 6 || hex_len == 8 {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn has_css_property(block: &str, prop: &str) -> bool {

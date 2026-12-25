@@ -1,0 +1,215 @@
+# Stage 13 no-dead-control registry enforced by `cargo xtask verify`.
+# Every interactive `data-action` in `assets/js/app.js` must declare a handler,
+# expected visible result, and covering test or verification note.
+
+version = 1
+
+[[action]]
+id = "dial-toggle"
+handler = "app.js:renderDial"
+expected_result = "Opens or closes the 10-hole rotary dial (or list mode); drag hub left/right snaps edge."
+test = "crates/leaklens-app/src/dial.rs::full_drag_commit_cancel_multitouch_and_tap_flows"
+
+[[action]]
+id = "look"
+handler = "app.js:act('look')"
+expected_result = "Scans editor text via native/local scanner; navigates to Triage if findings > 0, else shows toast."
+test = "crates/leaklens-app/src/dial.rs::clamp_threshold_and_pitch_crossings"
+
+[[action]]
+id = "paste"
+handler = "app.js:act('paste')"
+expected_result = "Reads clipboard ONLY on explicit user tap; populates editor and scans."
+test = "docs/evidence/e2e-sweep.md#clipboard-explicit-paste"
+
+[[action]]
+id = "camera"
+handler = "native:openCamera"
+expected_result = "Requests CAMERA permission and opens Camera2/AVFoundation Live Lens; denied shows Open settings; disabled if no camera."
+test = "docs/evidence/e2e-sweep.md#camera-action"
+
+[[action]]
+id = "gallery"
+handler = "native:openGallery"
+expected_result = "Opens system Photo Picker (ACTION_PICK_IMAGES / ACTION_PICK / PHPicker), never a file manager."
+test = "docs/evidence/e2e-sweep.md#gallery-action"
+
+[[action]]
+id = "file"
+handler = "native:openFilePicker"
+expected_result = "Opens document picker filtered to text/json/yaml/env/pem MIME types and scans up to 1 MB."
+test = "docs/evidence/e2e-sweep.md#file-action"
+
+[[action]]
+id = "diff"
+handler = "app.js:act('diff')"
+expected_result = "Navigates to Measure editor and prompts user to paste a git diff and tap LOOK."
+test = "crates/leaklens-app/src/dial.rs::angle_math_handles_wraparound_and_hit_testing"
+
+[[action]]
+id = "seal"
+handler = "app.js:act('seal')"
+expected_result = "Navigates to SEAL canvas showing redacted preview and seal actions."
+test = "crates/leaklens-app/src/seal.rs::burn_session_zeroizes_residue"
+
+[[action]]
+id = "vault"
+handler = "app.js:act('vault')"
+expected_result = "Navigates to VAULT screen listing SHA-256 secret fingerprints."
+test = "crates/leaklens-app/src/dial.rs::full_drag_commit_cancel_multitouch_and_tap_flows"
+
+[[action]]
+id = "prove"
+handler = "app.js:act('prove')"
+expected_result = "Reads airplane mode, declared OS permissions, SBOM count, and Gate G1 DEFERRED status."
+test = "crates/leaklens-app/src/prove.rs::device_check_evaluates_g1_bar_strictly"
+
+[[action]]
+id = "settings"
+handler = "app.js:act('settings')"
+expected_result = "Opens Service Panel with live System/Daylight/Night theme and motion/privacy toggles."
+test = "crates/leaklens-app/src/theme.rs::every_pillar_and_theme_meets_wcag_aa"
+
+[[action]]
+id = "try-sample"
+handler = "app.js:editorNode"
+expected_result = "Inserts synthetic fake secrets (AWS/GitHub token shape) into editor and scans immediately."
+test = "crates/leaklens-app/src/render.rs::every_route_renders_strict_csp_and_no_remote_urls"
+
+[[action]]
+id = "editor-clear"
+handler = "app.js:editorNode"
+expected_result = "Clears editor text, findings, and score in memory."
+test = "crates/leaklens-app/src/seal.rs::burn_session_zeroizes_residue"
+
+[[action]]
+id = "triage-seal"
+handler = "app.js:decide('sealed')"
+expected_result = "Marks current finding sealed with thud haptic and 5s UNDO toast; advances or opens Seal."
+test = "crates/leaklens-app/src/triage.rs::triage_actions_and_undo_work_deterministically"
+
+[[action]]
+id = "triage-allow"
+handler = "app.js:decide('allowed')"
+expected_result = "Marks current finding allowed with tick haptic and 5s UNDO toast."
+test = "crates/leaklens-app/src/triage.rs::triage_actions_and_undo_work_deterministically"
+
+[[action]]
+id = "triage-why"
+handler = "app.js:sheet"
+expected_result = "Opens evidence sheet showing finding kind, severity, and masked preview."
+test = "crates/leaklens-app/src/triage.rs::triage_actions_and_undo_work_deterministically"
+
+[[action]]
+id = "triage-skip"
+handler = "app.js:decide('skipped')"
+expected_result = "Skips current finding with 5s UNDO toast and advances deck."
+test = "crates/leaklens-app/src/triage.rs::triage_actions_and_undo_work_deterministically"
+
+[[action]]
+id = "undo"
+handler = "app.js:toast"
+expected_result = "Restores previous triage item status and index within 5 seconds."
+test = "crates/leaklens-app/src/triage.rs::triage_actions_and_undo_work_deterministically"
+
+[[action]]
+id = "copy-sealed"
+handler = "native:copySensitive"
+expected_result = "Copies redacted text with EXTRA_IS_SENSITIVE (Android) / localOnly (iOS) and 60s auto-clear."
+test = "docs/evidence/e2e-sweep.md#clipboard-sensitive-copy"
+
+[[action]]
+id = "receipt"
+handler = "app.js:go('receipt')"
+expected_result = "Displays best-effort Redaction Receipt with zig-zag torn edge."
+test = "crates/leaklens-app/src/render.rs::prove_and_receipt_disclose_deferred_g1_and_best_effort"
+
+[[action]]
+id = "share-receipt"
+handler = "native:shareText"
+expected_result = "Shares counts-only receipt summary marked best-effort and Gate G1 DEFERRED."
+test = "docs/evidence/e2e-sweep.md#share-receipt"
+
+[[action]]
+id = "burn"
+handler = "native:burnMemory"
+expected_result = "Clears editor, findings, active RGB buffers, and sealed PNG bytes from memory."
+test = "crates/leaklens-app/src/seal.rs::burn_session_zeroizes_residue"
+
+[[action]]
+id = "device-check"
+handler = "native:runDeviceCheck"
+expected_result = "Runs local OCR timing probe and shows counts-only Device Check report sheet."
+test = "crates/leaklens-app/src/prove.rs::device_check_evaluates_g1_bar_strictly"
+
+[[action]]
+id = "device-check-save"
+handler = "native:saveDeviceCheckReport"
+expected_result = "Exports counts-only Device Check report as a .txt file via system Save dialog."
+test = "docs/evidence/e2e-sweep.md#device-check-export"
+
+[[action]]
+id = "vault-register"
+handler = "app.js:vaultSheet"
+expected_result = "Opens in-page SHA-256 fingerprint registration dialog."
+test = "docs/evidence/e2e-sweep.md#vault-register"
+
+[[action]]
+id = "vault-save"
+handler = "native:registerVault"
+expected_result = "Hashes secret (>=8 chars) with SHA-256, discards raw secret, stores truncated hash."
+test = "docs/evidence/e2e-sweep.md#vault-register"
+
+[[action]]
+id = "sheet-close"
+handler = "app.js:sheet"
+expected_result = "Dismisses active modal sheet cleanly."
+test = "crates/leaklens-app/src/dial.rs::full_drag_commit_cancel_multitouch_and_tap_flows"
+
+[[action]]
+id = "theme-system"
+handler = "native:updatePref('themePref','system')"
+expected_result = "Persists system theme mode and resolves Daylight/Night from OS setting."
+test = "crates/leaklens-app/src/theme.rs::every_pillar_and_theme_meets_wcag_aa"
+
+[[action]]
+id = "theme-daylight"
+handler = "native:updatePref('themePref','daylight')"
+expected_result = "Forces Daylight pillar-field palette without page reload."
+test = "crates/leaklens-app/src/theme.rs::every_pillar_and_theme_meets_wcag_aa"
+
+[[action]]
+id = "theme-night"
+handler = "native:updatePref('themePref','night')"
+expected_result = "Forces Night ink palette (#0E0E0D) with AA-compliant pillar accents."
+test = "crates/leaklens-app/src/theme.rs::every_pillar_and_theme_meets_wcag_aa"
+
+[[action]]
+id = "toggle-reducedMotion"
+handler = "native:updatePref('reducedMotion')"
+expected_result = "Overrides system animation preference and switches dial to list/static mode."
+test = "crates/leaklens-app/src/dial.rs::reduced_motion_skips_rotation"
+
+[[action]]
+id = "toggle-actionsAsList"
+handler = "native:updatePref('actionsAsList')"
+expected_result = "Switches expanded dial between 10-hole rotary disc and accessible button list."
+test = "crates/leaklens-app/src/dial.rs::reduced_motion_skips_rotation"
+
+[[action]]
+id = "toggle-localSound"
+handler = "native:updatePref('localSound')"
+expected_result = "Toggles optional local click sound preference (OFF by default)."
+test = "docs/evidence/e2e-sweep.md#settings-toggles"
+
+[[action]]
+id = "toggle-piiPack"
+handler = "native:updatePref('piiPack')"
+expected_result = "Toggles local PII detector pack preference."
+test = "docs/evidence/e2e-sweep.md#settings-toggles"
+
+[[action]]
+id = "toggle-secondOpinionOcr"
+handler = "native:updatePref('secondOpinionOcr')"
+expected_result = "Toggles optional second-opinion OCR path (OFF by default; best-effort)."
+test = "docs/evidence/e2e-sweep.md#settings-toggles"

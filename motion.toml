@@ -249,3 +249,36 @@ duration = "--dur-tap"
 easing = "--ease-snap"
 reduced_motion = "instant-swap-crossfade"
 haptic = "tick"
+
+[[entry]]
+id = "rotary-dial"
+kind = "component"
+enter = "dial-expand-rotate"
+exit = "dial-spring-return"
+shared_elements = ["squint-eye"]
+duration = "--dur-base"
+easing = "--ease-out"
+reduced_motion = "list-opacity-swap"
+haptic = "tick"
+
+[[entry]]
+id = "editor-panel"
+kind = "component"
+enter = "block-rise-12px"
+exit = "opacity-out"
+shared_elements = []
+duration = "--dur-snap"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "none"
+
+[[entry]]
+id = "sheet-vault"
+kind = "overlay"
+enter = "sheet-rise-spring"
+exit = "sheet-drop-out"
+shared_elements = []
+duration = "--dur-base"
+easing = "--ease-snap"
+reduced_motion = "instant-swap-crossfade"
+haptic = "thud"
