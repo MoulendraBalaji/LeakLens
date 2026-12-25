@@ -2,17 +2,20 @@ import AVFoundation
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import Vision
 import WebKit
 
-/// Thin iOS host shell wrapping the pure-Rust LeakLens engine (`paddle-rten` OCR,
-/// 42-rule scanner, metadata-free PNG sealer, and Device Check exporter).
+/// Best-effort iOS host shell for Stage 13 (ADR-0015, Path B).
 ///
-/// Air-gap guarantees:
+/// - Loads `js/app.js` + `styles/squint.css` + OFL fonts ONCE from the app bundle
+///   with zero full-page reloads and strict CSP (`default-src 'none'; script-src 'self'`).
+/// - Compile-checked on `macos-15-intel`; unverified on physical iOS hardware.
 /// - Zero ATS exceptions (`NSAllowsArbitraryLoads = false`, `NSAllowsLocalNetworking = false`).
-/// - Zero JavaScript in `WKWebView`; all controls use semantic `app://` links intercepted natively.
 /// - Camera frames and imported photos are processed strictly in memory and never persisted.
 /// - Optional Apple Vision second-opinion OCR is OFF by default and keeps the `best-effort` label.
+/// - Splits CAMERA (`AVFoundation`), GALLERY (`PHPickerViewController`), and
+///   FILE (`UIDocumentPickerViewController`).
 @main
 struct LeakLensApp: App {
     var body: some Scene {
@@ -22,6 +25,9 @@ struct LeakLensApp: App {
         }
     }
 }
+
+private let kMaxScanBytes = 1024 * 1024
+private let kBuildVersion = "v0.1.0-beta.7"
 
 private func rustString(_ ptr: UnsafeMutablePointer<CChar>?) -> String {
     guard let ptr else { return "" }
@@ -60,14 +66,11 @@ private func imageToRgbBytes(_ image: UIImage, maxSide: CGFloat = 1024) -> (Int,
 }
 
 struct ContentView: View {
-    @State private var route: String = "measure"
-    @State private var theme: String = "daylight"
-    @State private var score: UInt8 = 0
-    @State private var findings: UInt = 0
-    @State private var secondOpinionOcr: Bool = false
-    @State private var customHTML: String? = nil
+    @Environment(\.colorScheme) private var colorScheme
+    @StateObject private var bridge = WebBridgeState()
 
     @State private var showPhotoPicker = false
+    @State private var showFilePicker = false
     @State private var showCameraSheet = false
     @State private var shareText: String? = nil
     @State private var shareImageData: Data? = nil
@@ -77,37 +80,72 @@ struct ContentView: View {
     @State private var activeH: Int = 0
     @State private var activeRectsCsv: String = ""
     @State private var lastDeviceCheckReport: String = ""
+    @State private var secondOpinionOcr: Bool = UserDefaults.standard.bool(forKey: "secondOpinionOcr")
 
-    private var renderedHTML: String {
-        if let customHTML { return customHTML }
-        return route.withCString { rPtr in
-            theme.withCString { tPtr in
-                "beta-ios".withCString { hPtr in
-                    "styles/squint.css".withCString { cPtr in
-                        rustString(
-                            leaklens_render_route(rPtr, tPtr, score, findings, hPtr, 177, 0, cPtr)
-                        )
-                    }
-                }
-            }
+    private var initialTheme: String {
+        switch UserDefaults.standard.string(forKey: "themePref") ?? "system" {
+        case "daylight": return "daylight"
+        case "night": return "night"
+        default: return colorScheme == .dark ? "night" : "daylight"
         }
     }
 
-    var body: some View {
-        OfflineWebView(html: renderedHTML) { host, path in
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            if host == "route" {
-                customHTML = nil
-                route = path.isEmpty ? "measure" : path
-            } else if host == "action" {
-                handleAction(path)
-            }
+    private var initialReducedMotion: Bool {
+        if UserDefaults.standard.object(forKey: "reducedMotion") != nil {
+            return UserDefaults.standard.bool(forKey: "reducedMotion")
         }
+        return UIAccessibility.isReduceMotionEnabled
+    }
+
+    private var bootstrapHTML: String {
+        let theme = initialTheme
+        let rm = initialReducedMotion ? "true" : "false"
+        let bg = theme == "night" ? "#0E0E0D" : "#FF4B1F"
+        let scheme = theme == "night" ? "dark" : "light"
+        return """
+        <!doctype html>
+        <html lang="en" style="color-scheme:\(scheme);background:\(bg)">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:;">
+        <title>LeakLens</title>
+        <link rel="stylesheet" href="styles/squint.css">
+        </head>
+        <body data-theme="\(theme)" data-pillar="measure" data-route="measure" data-reduced-motion="\(rm)">
+        <div id="iris-layer" class="iris-wipe" aria-hidden="true"></div>
+        <main id="app-root" class="app-shell" aria-live="polite"></main>
+        <div id="dial-root"></div>
+        <div id="sheet-root"></div>
+        <div id="toast-root" aria-live="polite"></div>
+        <script src="js/app.js" defer></script>
+        </body>
+        </html>
+        """
+    }
+
+    var body: some View {
+        OfflineWebView(
+            html: bootstrapHTML,
+            bridge: bridge,
+            onCommand: handleCommand
+        )
         .sheet(isPresented: $showPhotoPicker) {
             PhotoPickerSheet { image in
                 if let image, let (w, h, rgb) = imageToRgbBytes(image) {
-                    runImageOcr(width: w, height: h, rgb: rgb, source: "PHOTO OCR")
+                    runImageOcr(width: w, height: h, rgb: rgb, source: "GALLERY OCR")
+                } else {
+                    bridge.emitNativeEvent(name: "nativeResult", json: ["kind": "gallery", "status": "Cancelled"])
                 }
+            }
+        }
+        .sheet(isPresented: $showFilePicker) {
+            DocumentPickerSheet { url in
+                guard let url else {
+                    bridge.emitNativeEvent(name: "nativeResult", json: ["kind": "file", "status": "Cancelled"])
+                    return
+                }
+                readPickedFile(url: url)
             }
         }
         .sheet(isPresented: $showCameraSheet) {
@@ -116,6 +154,7 @@ struct ContentView: View {
                 runImageOcr(width: w, height: h, rgb: rgb, source: "LIVE CAPTURE")
             } onClose: {
                 showCameraSheet = false
+                bridge.emitNativeEvent(name: "nativeResult", json: ["kind": "camera", "status": "Cancelled"])
             }
         }
         .sheet(isPresented: Binding(
@@ -130,116 +169,121 @@ struct ContentView: View {
         }
     }
 
-    private func handleAction(_ action: String) {
-        switch action {
-        case "toggle-theme":
-            theme = (theme == "daylight") ? "night" : "daylight"
-            customHTML = nil
-        case "toggle-second-opinion":
-            secondOpinionOcr.toggle()
-            showSettings()
-        case "photo":
-            showPhotoPicker = true
-        case "open-camera":
-            showCameraSheet = true
-        case "seal-image":
-            runSealImage()
-        case "save-png":
-            if shareImageData == nil { runSealImage() }
-        case "share-device-check":
-            if !lastDeviceCheckReport.isEmpty { shareText = lastDeviceCheckReport }
-        case "paste", "look", "diff":
-            let text = UIPasteboard.general.string ?? ""
-            if text.isEmpty {
-                showPanel(
-                    pillar: "measure", nav: "MEASURE", badge: "EMPTY",
-                    headline: "Nothing to look at.",
-                    body: "Copy text to your clipboard, then tap Paste again to scan locally.",
-                    actions: "Paste again|app://action/paste;Import Photo|app://action/photo;Back|app://route/measure"
-                )
+    private func handleCommand(_ cmd: String, _ payload: [String: Any]) {
+        switch cmd {
+        case "haptic":
+            let kind = payload["kind"] as? String ?? "tick"
+            let style: UIImpactFeedbackGenerator.FeedbackStyle = kind == "thud" ? .heavy : (kind == "rattle" ? .medium : .light)
+            UIImpactFeedbackGenerator(style: style).impactOccurred()
+        case "openCamera":
+            let status = AVCaptureDevice.authorizationStatus(for: .video)
+            if status == .denied || status == .restricted {
+                bridge.emitNativeEvent(name: "permissionResult", json: [
+                    "permission": "camera",
+                    "status": "PermanentlyDenied",
+                    "message": "No camera, no eyes. Your call.",
+                ])
             } else {
-                let json = text.withCString { rustString(leaklens_scan_text($0)) }
-                let count = extractInt(json, key: "\"finding_count\":")
-                let sc = extractInt(json, key: "\"score\":")
-                findings = UInt(max(0, count))
-                score = UInt8(min(100, max(0, sc)))
-                let redacted = text.withCString { rustString(leaklens_redact_text($0)) }
-                showPanel(
-                    pillar: findings > 0 ? "seal" : "measure",
-                    nav: "SCAN",
-                    badge: "SCORE \(String(format: "%02d", score))",
-                    headline: findings > 0 ? "A few things. Fixable." : "Nothing. Suspiciously clean.",
-                    body: "Findings: \(findings)\n\nRedacted preview:\n\(redacted.prefix(500))\n\nProof label: best-effort.",
-                    actions: "Back to Measure|app://route/measure;Prove|app://route/prove"
+                showCameraSheet = true
+            }
+        case "openAppSettings":
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        case "openGallery":
+            showPhotoPicker = true
+        case "openFilePicker":
+            showFilePicker = true
+        case "copySensitive":
+            if let text = payload["text"] as? String {
+                UIPasteboard.general.setItems(
+                    [[UIPasteboard.typeAutomatic: text]],
+                    options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)]
                 )
             }
-        case "device-check", "airplane-test":
-            runDeviceCheck()
-        case "burn-memory":
+        case "shareText":
+            if let body = payload["body"] as? String {
+                shareText = body
+            }
+        case "sealActiveImage":
+            runSealImage()
+        case "saveSealedPng":
+            if shareImageData == nil { runSealImage() }
+        case "updatePref":
+            if let key = payload["key"] as? String, let val = payload["value"] as? String {
+                if key == "themePref" || key == "dialEdge" {
+                    UserDefaults.standard.set(val, forKey: key)
+                } else {
+                    let b = val == "true"
+                    UserDefaults.standard.set(b, forKey: key)
+                    if key == "secondOpinionOcr" { secondOpinionOcr = b }
+                }
+            }
+        case "burnMemory":
             activeRgb = nil
             activeW = 0
             activeH = 0
             activeRectsCsv = ""
-            score = 0
-            findings = 0
-            customHTML = nil
-            route = "measure"
+            shareImageData = nil
+            lastDeviceCheckReport = ""
+        case "deviceCheck":
+            runDeviceCheck()
         default:
-            if route == "settings" { showSettings() } else { customHTML = nil }
+            break
         }
     }
 
-    private func showSettings() {
-        showPanel(
-            pillar: "measure",
-            nav: "SETTINGS",
-            badge: "OFFLINE",
-            headline: "Service panel.",
-            body: "Theme: \(theme.uppercased())\nSecond-opinion OCR (Apple Vision): \(secondOpinionOcr ? "ON" : "OFF (default)")\n\nGate G1: DEFERRED - unmeasured on device.",
-            actions: "Theme (\(theme.uppercased()))|app://action/toggle-theme;Vision 2nd OCR (\(secondOpinionOcr ? "ON" : "OFF"))|app://action/toggle-second-opinion;Back|app://route/measure"
-        )
+    private func readPickedFile(url: URL) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            bridge.emitNativeEvent(name: "nativeResult", json: ["kind": "file", "status": "Failed", "reason": "Unreadable file"])
+            return
+        }
+        let slice = data.prefix(kMaxScanBytes)
+        let text = String(decoding: slice, as: UTF8.self)
+        let scanJson = text.withCString { rustString(leaklens_scan_text($0)) }
+        let scanObj = (try? JSONSerialization.jsonObject(with: Data(scanJson.utf8))) ?? [:]
+        bridge.emitNativeEvent(name: "nativeResult", json: [
+            "kind": "file",
+            "status": "Picked",
+            "text": text,
+            "scan": scanObj,
+        ])
     }
 
     private func runImageOcr(width: Int, height: Int, rgb: [UInt8], source: String) {
         activeRgb = rgb
         activeW = width
         activeH = height
-        let json = rgb.withUnsafeBufferPointer { buf in
-            rustString(leaklens_scan_rgb(UInt32(width), UInt32(height), buf.baseAddress, UInt(buf.count)))
+        DispatchQueue.global(qos: .userInitiated).async {
+            let json = rgb.withUnsafeBufferPointer { buf in
+                rustString(leaklens_scan_rgb(UInt32(width), UInt32(height), buf.baseAddress, UInt(buf.count)))
+            }
+            let obj = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+            let rects = extractRectsCsv(json)
+            DispatchQueue.main.async {
+                activeRectsCsv = rects
+                bridge.emitNativeEvent(name: "nativeResult", json: [
+                    "kind": "imageOcr",
+                    "status": "Picked",
+                    "source": source,
+                    "width": width,
+                    "height": height,
+                    "scan": obj,
+                ])
+            }
         }
-        let sc = extractInt(json, key: "\"score\":")
-        let count = extractInt(json, key: "\"finding_count\":")
-        let latency = extractInt(json, key: "\"ocr_latency_ms\":")
-        score = UInt8(min(100, max(0, sc)))
-        findings = UInt(max(0, count))
-        activeRectsCsv = extractRectsCsv(json)
-        let secondNote = secondOpinionOcr ? "Second-opinion: Apple Vision enabled (best-effort)." : "Second-opinion: OFF (default)."
-        showPanel(
-            pillar: findings > 0 ? "seal" : "measure",
-            nav: source,
-            badge: "SCORE \(String(format: "%02d", score))",
-            headline: findings > 0 ? "A few things. Fixable." : "Nothing. Suspiciously clean.",
-            body: "IMAGE: \(width)x\(height) px (in-memory only)\nOCR: paddle-rten · \(latency)ms\nFINDINGS: \(findings)\n\(secondNote)\n\nGate G1: DEFERRED - unmeasured on device.",
-            actions: "Seal & Export PNG|app://action/seal-image;Live Camera|app://action/open-camera;Measure|app://route/measure"
-        )
     }
 
     private func runSealImage() {
-        guard let rgb = activeRgb, activeW > 0, activeH > 0 else {
-            showPanel(
-                pillar: "seal", nav: "SEAL", badge: "NO IMAGE",
-                headline: "No image loaded yet.",
-                body: "Import a photo or capture from Live Camera first.",
-                actions: "Import Photo|app://action/photo;Live Camera|app://action/open-camera;Back|app://route/seal"
-            )
-            return
-        }
+        guard let rgb = activeRgb, activeW > 0, activeH > 0 else { return }
         let visionCount: Int32 = secondOpinionOcr ? runVisionSecondOpinion(width: activeW, height: activeH, rgb: rgb) : -1
         let prov = secondOpinionOcr ? "ios-vision" : ""
         let json = rgb.withUnsafeBufferPointer { buf in
             activeRectsCsv.withCString { rPtr in
                 prov.withCString { pPtr in
-                    "v0.1.0-beta.6".withCString { hPtr in
+                    kBuildVersion.withCString { hPtr in
                         "ios-local".withCString { tPtr in
                             rustString(leaklens_seal_rgb(UInt32(activeW), UInt32(activeH), buf.baseAddress, UInt(buf.count), rPtr, visionCount, pPtr, hPtr, tPtr))
                         }
@@ -251,14 +295,6 @@ struct ContentView: View {
            let data = Data(base64Encoded: b64) {
             shareImageData = data
         }
-        showPanel(
-            pillar: "seal",
-            nav: "SEAL IMAGE",
-            badge: "BEST-EFFORT",
-            headline: "Sealed. I checked twice.",
-            body: "Metadata-free PNG exported (IHDR/IDAT/IEND only).\nSecond-opinion Vision count: \(visionCount >= 0 ? String(visionCount) : "OFF")\n\nProof label: best-effort.",
-            actions: "Receipt|app://route/receipt;Burn memory|app://action/burn-memory;Measure|app://route/measure"
-        )
     }
 
     private func runVisionSecondOpinion(width: Int, height: Int, rgb: [UInt8]) -> Int32 {
@@ -300,39 +336,14 @@ struct ContentView: View {
         let report = UIDevice.current.model.withCString { mPtr in
             "iOS \(UIDevice.current.systemVersion)".withCString { oPtr in
                 "arm64".withCString { aPtr in
-                    "v0.1.0-beta.6".withCString { bPtr in
+                    kBuildVersion.withCString { bPtr in
                         rustString(leaklens_export_device_check_text(0, 0, 0, ms, ms, 0, mPtr, oPtr, aPtr, bPtr))
                     }
                 }
             }
         }
         lastDeviceCheckReport = report
-        showPanel(
-            pillar: "prove", nav: "DEVICE CHECK", badge: "G1 DEFERRED",
-            headline: "Local check ready.",
-            body: report,
-            actions: "Share Report (.txt)|app://action/share-device-check;Back|app://route/prove"
-        )
-    }
-
-    private func showPanel(pillar: String, nav: String, badge: String, headline: String, body: String, actions: String) {
-        customHTML = pillar.withCString { pPtr in
-            theme.withCString { tPtr in
-                nav.withCString { nPtr in
-                    badge.withCString { bPtr in
-                        headline.withCString { hPtr in
-                            body.withCString { bodyPtr in
-                                actions.withCString { aPtr in
-                                    "styles/squint.css".withCString { cPtr in
-                                        rustString(leaklens_render_panel(pPtr, tPtr, nPtr, bPtr, hPtr, bodyPtr, aPtr, cPtr))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        shareText = report
     }
 
     private func extractInt(_ json: String, key: String) -> Int {
@@ -356,6 +367,44 @@ struct ContentView: View {
                   let w = r["width"] as? Double, let h = r["height"] as? Double else { return nil }
             return "\(x),\(y),\(w),\(h)"
         }.joined(separator: ";")
+    }
+}
+
+final class WebBridgeState: ObservableObject {
+    weak var webView: WKWebView?
+
+    func emitNativeEvent(name: String, json: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: json),
+              let raw = String(data: data, encoding: .utf8),
+              let quotedData = try? JSONSerialization.data(withJSONObject: [raw]),
+              let quotedArr = String(data: quotedData, encoding: .utf8),
+              quotedArr.count >= 2 else { return }
+        let escaped = String(quotedArr.dropFirst().dropLast())
+        DispatchQueue.main.async {
+            self.webView?.evaluateJavaScript("window.LeakLens && window.LeakLens.onNativeEvent('\(name)', JSON.parse(\(escaped)));", completionHandler: nil)
+        }
+    }
+}
+
+struct DocumentPickerSheet: UIViewControllerRepresentable {
+    let onPick: (URL?) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.plainText, .json, .data])
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL?) -> Void
+        init(onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onPick(urls.first)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onPick(nil)
+        }
     }
 }
 
@@ -518,29 +567,45 @@ struct ActivitySheet: UIViewControllerRepresentable {
 
 struct OfflineWebView: UIViewRepresentable {
     let html: String
-    let onAppLink: (String, String) -> Void
+    let bridge: WebBridgeState
+    let onCommand: (String, [String: Any]) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onAppLink: onAppLink) }
+    func makeCoordinator() -> Coordinator { Coordinator(onCommand: onCommand) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(context.coordinator, name: "leaklens")
         let web = WKWebView(frame: .zero, configuration: config)
-        web.isOpaque = false
+        web.isOpaque = true
         web.backgroundColor = UIColor(red: 0.055, green: 0.055, blue: 0.051, alpha: 1.0)
         web.navigationDelegate = context.coordinator
+        bridge.webView = web
+        // Load ONCE on creation — never reload for route or state changes.
+        web.loadHTMLString(html, baseURL: Bundle.main.resourceURL)
         return web
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        context.coordinator.onAppLink = onAppLink
-        uiView.loadHTMLString(html, baseURL: Bundle.main.resourceURL)
+        context.coordinator.onCommand = onCommand
+        let insets = uiView.safeAreaInsets
+        uiView.evaluateJavaScript(
+            "window.LeakLens && window.LeakLens.applyInsets(\(insets.top),\(insets.right),\(insets.bottom),\(insets.left),0);",
+            completionHandler: nil
+        )
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        var onAppLink: (String, String) -> Void
-        init(onAppLink: @escaping (String, String) -> Void) { self.onAppLink = onAppLink }
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        var onCommand: (String, [String: Any]) -> Void
+        init(onCommand: @escaping (String, [String: Any]) -> Void) { self.onCommand = onCommand }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let dict = message.body as? [String: Any],
+                  let cmd = dict["cmd"] as? String else { return }
+            let payload = dict["payload"] as? [String: Any] ?? [:]
+            DispatchQueue.main.async { self.onCommand(cmd, payload) }
+        }
 
         func webView(
             _ webView: WKWebView,
@@ -551,10 +616,7 @@ struct OfflineWebView: UIViewRepresentable {
                 decisionHandler(.allow)
                 return
             }
-            if scheme == "app" {
-                onAppLink(url.host ?? "", url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
-                decisionHandler(.cancel)
-            } else if scheme == "file" || scheme == "about" {
+            if scheme == "file" || scheme == "about" {
                 decisionHandler(.allow)
             } else {
                 decisionHandler(.cancel)
