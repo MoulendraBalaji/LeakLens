@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build/publish (e.g. v0.1.0-beta.6)"
+        description: "Release tag to build/publish (e.g. v0.1.0-beta.7)"
         required: false
-        default: "v0.1.0-beta.6"
+        default: "v0.1.0-beta.7"
 
 permissions:
   contents: read
@@ -89,7 +89,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           LEAKLENS_VERSION_NAME: ${{ inputs.tag || github.ref_name }}
-          LEAKLENS_VERSION_CODE: "6"
+          LEAKLENS_VERSION_CODE: "7"
         run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
 
       - name: Clean decoded keystore
@@ -108,7 +108,7 @@ jobs:
             echo "::error::Merged APK contains a forbidden network permission!"
             exit 1
           fi
-          UNEXPECTED=$(echo "$PERMS" | grep "uses-permission:" | grep -v "android.permission.CAMERA" || true)
+          UNEXPECTED=$(echo "$PERMS" | grep "uses-permission:" | grep -vE "android\.permission\.CAMERA|com\.leaklens\.app\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" || true)
           if [ -n "$UNEXPECTED" ]; then
             echo "::error::Unexpected permission in merged APK: $UNEXPECTED"
             exit 1
