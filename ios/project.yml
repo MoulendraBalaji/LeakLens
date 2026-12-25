@@ -28,6 +28,11 @@ targets:
           copyFiles:
             destination: resources
             subpath: styles
+      - path: ../assets/js/app.js
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: js
       - path: ../assets/fonts/squint/BricolageGrotesque.ttf
         buildPhase:
           copyFiles:
