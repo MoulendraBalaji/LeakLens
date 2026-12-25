@@ -1,6 +1,6 @@
 # ADR-0014: Thin Native Mobile Shells + `leaklens-ffi` C-ABI Boundary
 
-- **Status:** Accepted
+- **Status:** Partially superseded by `ADR-0015` (zero-JS `app://` transport replaced by audited `<= 400`-line local runtime + in-place DOM patching)
 - **Date:** 2026-12-24
 
 ## Context
