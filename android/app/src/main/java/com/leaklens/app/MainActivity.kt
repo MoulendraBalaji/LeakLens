@@ -1,34 +1,43 @@
 package com.leaklens.app
 
 import android.Manifest
-import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
+import android.provider.MediaStore
 import android.provider.Settings
-import android.text.InputType
 import android.util.Base64
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.WindowInsetsController
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
@@ -38,49 +47,33 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Production-structured thin Android host shell for the pure-Rust LeakLens engine
- * and SQUINT renderer.
+ * Thin Android host shell for Stage 13 (ADR-0015, Path B).
  *
- * Air-gap guarantees:
- * - Zero INTERNET / ACCESS_NETWORK_STATE permission (asserted by aapt2 in CI).
- * - Serves HTML/CSS/OFL fonts exclusively from an in-memory virtual origin
- *   (`https://leaklens.local/`) inside shouldInterceptRequest; all other hosts
- *   return HTTP 403 Offline. Never uses data: URLs or allowFileAccess.
- * - Zero JavaScript inside WebView; all controls use semantic `app://` links
- *   intercepted natively with haptics and re-rendered directly from Rust.
+ * - Loads `https://leaklens.local/` ONCE on cold start; all state transitions
+ *   patch the DOM in place via the audited local `assets/js/app.js` runtime.
+ * - Zero INTERNET / ACCESS_NETWORK_STATE permission; blocks all non-local URLs.
+ * - Uses Activity Result APIs (no startActivityForResult), deliberate edge-to-edge
+ *   WindowInsets forwarding to CSS custom properties, disabled WebView force-dark,
+ *   System theme + System animation preference defaults, and explicit-tap clipboard
+ *   reads only (sensitive copy + 60s auto-clear).
  */
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     companion object {
         private const val VIRTUAL_HOST = "leaklens.local"
-        private const val REQ_PICK_FILE = 4101
-        private const val REQ_PICK_PHOTO = 4102
-        private const val REQ_SAVE_PNG = 4103
-        private const val REQ_SAVE_REPORT = 4104
-        private const val REQ_LIVE_CAMERA = 4105
-        private const val REQ_CAMERA_PERM = 4106
-        private const val MAX_SCAN_BYTES = 512 * 1024
+        private const val MAX_SCAN_BYTES = 1024 * 1024 // 1 MB paste/file cap
         private const val MAX_IMAGE_SIDE = 1024
         private const val PREFS_NAME = "leaklens_prefs"
+        private const val CLIP_CLEAR_MS = 60_000L
         private var nativeLoadError: String? = null
 
         init {
             try {
-                // Single statically linked JNI library (bundles libleaklens_ffi.a).
                 System.loadLibrary("leaklens_jni")
             } catch (t: Throwable) {
                 nativeLoadError = "${t.javaClass.simpleName}: ${t.message ?: "unknown error"}"
             }
         }
     }
-
-    private data class FindingItem(
-        val kind: String,
-        val severity: String,
-        val start: Int,
-        val end: Int,
-        val preview: String,
-        var status: String = "pending", // pending | sealed | allowed | skipped
-    )
 
     private external fun nativeVersion(): ByteArray
     private external fun nativeRenderRoute(
@@ -130,34 +123,167 @@ class MainActivity : Activity() {
     ): ByteArray
 
     private var webView: WebView? = null
-    @Volatile
-    private var currentHtml: ByteArray = ByteArray(0)
-    private var renderTick = 0
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var clipClearRunnable: Runnable? = null
 
-    private var currentRoute = "measure"
-    private var currentTheme = "daylight"
-    private var reducedMotion = true
+    private var themePreference = "system" // system | daylight | night
+    private var reducedMotionOverride: Boolean? = null
     private var localSound = false
     private var piiPack = false
     private var maskedHistory = false
     private var secondOpinionOcr = false
+    private var actionsAsList = false
+    private var dialEdge = "right"
 
-    private var activeInput: String = ""
-    private var lastRedacted: String = ""
     private var activeRgb: ByteArray? = null
     private var activeRgbW = 0
     private var activeRgbH = 0
     private var activeRectsCsv = ""
     private var lastSealedPng: ByteArray? = null
-    private var lastDeviceCheckReport: String = ""
+    private var lastDeviceCheckReport = ""
     private var lastScore = 0
-    private var lastBand = "clear"
-    private var detectorVersion = "core-0.1.0"
-    private val findings = mutableListOf<FindingItem>()
-    private var triageIndex = 0
-    private var lastUndoIndex = -1
-    private var lastUndoPrevStatus = "pending"
-    private var buildHash = "beta-android"
+    private var lastFindingsCount = 0
+    private var currentPillar = "measure"
+
+    // --- Activity Result APIs (zero startActivityForResult) ---
+
+    private val cameraPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchLiveCameraOrSystemFallback()
+        } else {
+            val permanent = !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+            emitEvent(
+                "permissionResult",
+                JSONObject()
+                    .put("permission", "camera")
+                    .put("status", if (permanent) "PermanentlyDenied" else "PermissionDenied")
+                    .put("message", "No camera, no eyes. Your call."),
+            )
+        }
+    }
+
+    private val liveCameraLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        val rgb = LiveCameraActivity.capturedRgb
+        val w = LiveCameraActivity.capturedWidth
+        val h = LiveCameraActivity.capturedHeight
+        LiveCameraActivity.capturedRgb = null
+        if (res.resultCode == RESULT_OK && rgb != null && w > 0 && h > 0) {
+            runImageOcrAsync(w, h, rgb, "LIVE CAPTURE")
+        } else {
+            emitEvent("nativeResult", JSONObject().put("kind", "camera").put("status", "Cancelled"))
+        }
+    }
+
+    private val systemCameraLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        if (res.resultCode != RESULT_OK) {
+            emitEvent("nativeResult", JSONObject().put("kind", "camera").put("status", "Cancelled"))
+            return@registerForActivityResult
+        }
+        @Suppress("DEPRECATION")
+        val bmp = res.data?.extras?.get("data") as? Bitmap
+        if (bmp == null) {
+            emitEvent("nativeResult", JSONObject().put("kind", "camera").put("status", "Failed").put("reason", "No frame returned"))
+            return@registerForActivityResult
+        }
+        val triple = bitmapToRgb(bmp)
+        bmp.recycle()
+        runImageOcrAsync(triple.first, triple.second, triple.third, "CAMERA PHOTO")
+    }
+
+    private val galleryLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        val uri = res.data?.data
+        if (res.resultCode != RESULT_OK || uri == null) {
+            emitEvent("nativeResult", JSONObject().put("kind", "gallery").put("status", "Cancelled"))
+            return@registerForActivityResult
+        }
+        Thread {
+            try {
+                val rgb = decodeImageToRgbInMemory(uri)
+                if (rgb == null) {
+                    emitEvent("nativeResult", JSONObject().put("kind", "gallery").put("status", "Failed").put("reason", "Unreadable image"))
+                } else {
+                    runImageOcrAsync(rgb.first, rgb.second, rgb.third, "GALLERY OCR")
+                }
+            } catch (t: Throwable) {
+                emitEvent("nativeResult", JSONObject().put("kind", "gallery").put("status", "Failed").put("reason", t.javaClass.simpleName))
+            }
+        }.start()
+    }
+
+    private val fileLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        val uri = res.data?.data
+        if (res.resultCode != RESULT_OK || uri == null) {
+            emitEvent("nativeResult", JSONObject().put("kind", "file").put("status", "Cancelled"))
+            return@registerForActivityResult
+        }
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                    val buf = ByteArray(MAX_SCAN_BYTES)
+                    var total = 0
+                    while (total < MAX_SCAN_BYTES) {
+                        val read = stream.read(buf, total, MAX_SCAN_BYTES - total)
+                        if (read <= 0) break
+                        total += read
+                    }
+                    buf.copyOf(total)
+                } ?: ByteArray(0)
+                val text = bytes.decodeToString()
+                val scanJson = nativeScanText(text.encodeToByteArray()).decodeToString()
+                val payload = JSONObject()
+                    .put("kind", "file")
+                    .put("status", "Picked")
+                    .put("text", text)
+                    .put("scan", JSONObject(scanJson))
+                emitEvent("nativeResult", payload)
+            } catch (t: Throwable) {
+                emitEvent("nativeResult", JSONObject().put("kind", "file").put("status", "Failed").put("reason", t.javaClass.simpleName))
+            }
+        }.start()
+    }
+
+    private val savePngLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        val uri = res.data?.data
+        val png = lastSealedPng
+        if (res.resultCode != RESULT_OK || uri == null || png == null) {
+            emitEvent("nativeResult", JSONObject().put("kind", "savePng").put("status", "Cancelled"))
+            return@registerForActivityResult
+        }
+        try {
+            contentResolver.openOutputStream(uri)?.use { it.write(png) }
+            emitEvent("nativeResult", JSONObject().put("kind", "savePng").put("status", "Saved"))
+        } catch (t: Throwable) {
+            emitEvent("nativeResult", JSONObject().put("kind", "savePng").put("status", "Failed").put("reason", t.javaClass.simpleName))
+        }
+    }
+
+    private val saveReportLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        val uri = res.data?.data
+        if (res.resultCode != RESULT_OK || uri == null) {
+            emitEvent("nativeResult", JSONObject().put("kind", "saveReport").put("status", "Cancelled"))
+            return@registerForActivityResult
+        }
+        try {
+            contentResolver.openOutputStream(uri)?.use { it.write(lastDeviceCheckReport.encodeToByteArray()) }
+            emitEvent("nativeResult", JSONObject().put("kind", "saveReport").put("status", "Saved"))
+        } catch (t: Throwable) {
+            emitEvent("nativeResult", JSONObject().put("kind", "saveReport").put("status", "Failed").put("reason", t.javaClass.simpleName))
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,186 +295,171 @@ class MainActivity : Activity() {
         }
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        currentTheme = prefs.getString("theme", "daylight") ?: "daylight"
-        reducedMotion = prefs.getBoolean("reduced_motion", true)
+        themePreference = prefs.getString("theme_pref", "system") ?: "system"
+        reducedMotionOverride = if (prefs.contains("reduced_motion_override")) {
+            prefs.getBoolean("reduced_motion_override", false)
+        } else {
+            null
+        }
         localSound = prefs.getBoolean("local_sound", false)
         piiPack = prefs.getBoolean("pii_pack", false)
         maskedHistory = prefs.getBoolean("masked_history", false)
         secondOpinionOcr = prefs.getBoolean("second_opinion_ocr", false)
+        actionsAsList = prefs.getBoolean("actions_as_list", false)
+        dialEdge = prefs.getString("dial_edge", "right") ?: "right"
 
-        try {
-            val view = WebView(this).apply {
-                setBackgroundColor(Color.parseColor("#0E0E0D"))
-                overScrollMode = View.OVER_SCROLL_NEVER
-                settings.apply {
-                    javaScriptEnabled = false
-                    domStorageEnabled = false
-                    databaseEnabled = false
-                    allowFileAccess = false
-                    allowContentAccess = false
-                    cacheMode = WebSettings.LOAD_NO_CACHE
-                    setSupportZoom(false)
-                }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): WebResourceResponse {
-                        return serveLocalAsset(request)
-                    }
+        // Deliberate edge-to-edge layout + matching background before first paint (no flash).
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val initialBg = resolveFieldColor(currentPillar)
+        window.decorView.setBackgroundColor(initialBg)
 
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): Boolean {
-                        val uri = request?.url ?: return true
-                        if (uri.scheme == "app") {
-                            val host = uri.host ?: ""
-                            val path = uri.path?.trim('/') ?: ""
-                            runOnUiThread { handleAppLink(host, path) }
-                            return true
-                        }
-                        if (uri.host == VIRTUAL_HOST) {
-                            return false
-                        }
-                        return true
-                    }
+        val view = WebView(this).apply {
+            setBackgroundColor(initialBg)
+            overScrollMode = View.OVER_SCROLL_NEVER
+            settings.apply {
+                javaScriptEnabled = true // Strictly local audited assets/js/app.js only (ADR-0015).
+                domStorageEnabled = false
+                databaseEnabled = false
+                allowFileAccess = false
+                allowContentAccess = false
+                cacheMode = WebSettings.LOAD_NO_CACHE
+                setSupportZoom(false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    isAlgorithmicDarkeningAllowed = false
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    @Suppress("DEPRECATION")
+                    forceDark = WebSettings.FORCE_DARK_OFF
                 }
             }
-            webView = view
+            addJavascriptInterface(NativeBridge(), "LeakLensNative")
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): WebResourceResponse = serveLocalAsset(request)
 
-            val root = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                fitsSystemWindows = true
-                setBackgroundColor(Color.parseColor("#FF4B1F"))
-                addView(view, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): Boolean = request?.url?.host != VIRTUAL_HOST
             }
-            setContentView(root)
+        }
+        webView = view
+        view.layoutParams = android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        setContentView(view)
 
-            handleShareIntent(intent)
-            renderCurrentRoute()
-        } catch (t: Throwable) {
-            showOfflineError(
-                "LeakLens startup error.\n\n${t.javaClass.simpleName}: ${t.message ?: "unknown error"}",
+        ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-        }
-    }
-
-    override fun onNewIntent(intent: Intent?) {
-        super.onNewIntent(intent)
-        if (nativeLoadError != null) return
-        handleShareIntent(intent)
-        renderCurrentRoute()
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
-        when (requestCode) {
-            REQ_PICK_FILE -> {
-                val uri = data?.data ?: return
-                try {
-                    val bytes = contentResolver.openInputStream(uri)?.use { stream ->
-                        val buffer = ByteArray(MAX_SCAN_BYTES)
-                        var total = 0
-                        while (total < MAX_SCAN_BYTES) {
-                            val read = stream.read(buffer, total, MAX_SCAN_BYTES - total)
-                            if (read <= 0) break
-                            total += read
-                        }
-                        buffer.copyOf(total)
-                    } ?: ByteArray(0)
-                    runScan(bytes.decodeToString(), "FILE")
-                } catch (t: Throwable) {
-                    showPanel(
-                        pillar = "measure",
-                        nav = "FILE",
-                        badge = "ERROR",
-                        headline = "Could not read file.",
-                        body = "${t.javaClass.simpleName}: ${t.message ?: "unreadable"}",
-                        actions = "Back to Measure|app://route/measure;Paste text instead|app://action/paste",
-                    )
-                }
-            }
-            REQ_PICK_PHOTO -> {
-                val uri = data?.data ?: return
-                Thread {
-                    try {
-                        val rgbTriple = decodeImageToRgbInMemory(uri)
-                        runOnUiThread {
-                            if (rgbTriple == null) {
-                                showPanel("measure", "PHOTO", "ERROR", "Could not decode image.", "Choose a PNG, JPEG, or WebP image.", "Try again|app://action/photo;Measure|app://route/measure")
-                            } else {
-                                runImageOcr(rgbTriple.first, rgbTriple.second, rgbTriple.third, "PHOTO OCR")
-                            }
-                        }
-                    } catch (t: Throwable) {
-                        runOnUiThread {
-                            showPanel("measure", "PHOTO", "ERROR", "Image OCR failed.", "${t.javaClass.simpleName}: ${t.message ?: "decode error"}", "Measure|app://route/measure")
-                        }
-                    }
-                }.start()
-            }
-            REQ_LIVE_CAMERA -> {
-                val rgb = LiveCameraActivity.capturedRgb
-                val w = LiveCameraActivity.capturedWidth
-                val h = LiveCameraActivity.capturedHeight
-                LiveCameraActivity.capturedRgb = null
-                if (rgb != null && w > 0 && h > 0) {
-                    runImageOcr(w, h, rgb, "LIVE CAPTURE")
-                }
-            }
-            REQ_SAVE_PNG -> {
-                val uri = data?.data ?: return
-                val png = lastSealedPng ?: return
-                try {
-                    contentResolver.openOutputStream(uri)?.use { it.write(png) }
-                    showPanel("seal", "SEAL", "SAVED", "Metadata-free PNG saved.", "Chunks: IHDR, IDAT, IEND only (zero EXIF/XMP/ICC/GPS).\n\nProof label: best-effort.", "Receipt|app://route/receipt;Burn memory|app://action/burn-memory")
-                } catch (t: Throwable) {
-                    showPanel("seal", "SEAL", "ERROR", "Save failed.", "${t.javaClass.simpleName}: ${t.message ?: "write error"}", "Retry|app://action/save-png;Seal|app://route/seal")
-                }
-            }
-            REQ_SAVE_REPORT -> {
-                val uri = data?.data ?: return
-                try {
-                    contentResolver.openOutputStream(uri)?.use { it.write(lastDeviceCheckReport.encodeToByteArray()) }
-                    showPanel("prove", "DEVICE CHECK", "SAVED", "Report saved.", "Counts-only Device Check text file saved (no images, no secrets).\n\nGate G1 stays DEFERRED until reviewed.", "Share report|app://action/share-device-check;Prove|app://route/prove")
-                } catch (t: Throwable) {
-                    showPanel("prove", "DEVICE CHECK", "ERROR", "Save failed.", "${t.javaClass.simpleName}: ${t.message ?: "write error"}", "Prove|app://route/prove")
-                }
-            }
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_CAMERA_PERM) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                startActivityForResult(Intent(this, LiveCameraActivity::class.java), REQ_LIVE_CAMERA)
-            } else {
-                showPanel(
-                    pillar = "measure",
-                    nav = "CAMERA",
-                    badge = "DENIED",
-                    headline = "No camera, no eyes. Your call.",
-                    body = "Camera permission was denied. You can still import photos or scan pasted text completely offline.",
-                    actions = "Import photo|app://action/photo;Scan text|app://action/paste;Back|app://route/measure",
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val density = resources.displayMetrics.density
+            val top = (bars.top / density)
+            val right = (bars.right / density)
+            val bottom = (bars.bottom / density)
+            val left = (bars.left / density)
+            val imeDp = (ime.bottom / density)
+            runOnUiThread {
+                webView?.evaluateJavascript(
+                    "window.LeakLens && window.LeakLens.applyInsets($top,$right,$bottom,$left,$imeDp);",
+                    null,
                 )
             }
+            insets
         }
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val wv = webView ?: run { finish(); return }
+                    wv.evaluateJavascript("window.LeakLens ? window.LeakLens.handleBack() : false") { result ->
+                        if (result != "true") {
+                            isEnabled = false
+                            onBackPressedDispatcher.onBackPressed()
+                            isEnabled = true
+                        }
+                    }
+                }
+            },
+        )
+
+        applySystemBarAppearance(currentPillar)
+        // Load ONCE on cold start — never reload for route/state changes!
+        view.loadUrl("https://$VIRTUAL_HOST/")
+        handleShareIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShareIntent(intent)
     }
 
     override fun onDestroy() {
-        // Clear ephemeral raw text and RGB pixel buffers held in memory on teardown.
-        activeInput = ""
-        lastRedacted = ""
+        clipClearRunnable?.let { mainHandler.removeCallbacks(it) }
         activeRgb = null
         lastSealedPng = null
         super.onDestroy()
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent.type?.startsWith("text/") != true) return
+        val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        val scanJson = nativeScanText(shared.encodeToByteArray()).decodeToString()
+        emitEvent(
+            "nativeResult",
+            JSONObject()
+                .put("kind", "share")
+                .put("status", "Picked")
+                .put("text", shared.take(MAX_SCAN_BYTES))
+                .put("scan", JSONObject(scanJson)),
+        )
+    }
+
+    private fun resolvedTheme(): String = when (themePreference) {
+        "daylight" -> "daylight"
+        "night" -> "night"
+        else -> {
+            val mask = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            if (mask == Configuration.UI_MODE_NIGHT_YES) "night" else "daylight"
+        }
+    }
+
+    private fun systemReducedMotion(): Boolean {
+        val scale = try {
+            Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        } catch (_: Throwable) {
+            1f
+        }
+        return scale == 0f
+    }
+
+    private fun effectiveReducedMotion(): Boolean = reducedMotionOverride ?: systemReducedMotion()
+
+    private fun resolveFieldColor(pillar: String): Int {
+        val hex = if (resolvedTheme() == "night") {
+            "#0E0E0D"
+        } else {
+            when (pillar) {
+                "seal" -> "#1F3BFF"
+                "prove" -> "#BFF3D2"
+                else -> "#FF4B1F"
+            }
+        }
+        return Color.parseColor(hex)
+    }
+
+    private fun applySystemBarAppearance(pillar: String) {
+        currentPillar = pillar
+        val color = resolveFieldColor(pillar)
+        val lightBars = resolvedTheme() != "night" && pillar != "seal"
+        window.decorView.setBackgroundColor(color)
+        webView?.setBackgroundColor(color)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightNavigationBars = lightBars
+        }
     }
 
     private fun serveLocalAsset(request: WebResourceRequest?): WebResourceResponse {
@@ -357,202 +468,96 @@ class MainActivity : Activity() {
             return blockedResponse()
         }
         val path = uri.path ?: "/"
-        if (path == "/" || path == "/index.html") {
-            return WebResourceResponse(
-                "text/html",
-                "utf-8",
-                200,
-                "OK",
-                mapOf("Cache-Control" to "no-store"),
-                ByteArrayInputStream(currentHtml),
-            )
+        return when {
+            path == "/" || path == "/index.html" -> {
+                val html = buildBootstrapHtml()
+                WebResourceResponse(
+                    "text/html",
+                    "utf-8",
+                    200,
+                    "OK",
+                    mapOf("Cache-Control" to "no-store"),
+                    ByteArrayInputStream(html.encodeToByteArray()),
+                )
+            }
+            path == "/styles/squint.css" -> assetResponse("styles/squint.css", "text/css")
+            path == "/js/app.js" -> assetResponse("js/app.js", "application/javascript")
+            path.startsWith("/fonts/squint/") && path.endsWith(".ttf") && !path.contains("..") ->
+                assetResponse(path.removePrefix("/"), "font/ttf")
+            path == "/favicon.ico" ->
+                WebResourceResponse("image/x-icon", null, 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            else -> blockedResponse()
         }
-        if (path == "/styles/squint.css") {
-            return assetResponse("styles/squint.css", "text/css")
-        }
-        if (path.startsWith("/fonts/squint/") && path.endsWith(".ttf") && !path.contains("..")) {
-            return assetResponse(path.removePrefix("/"), "font/ttf")
-        }
-        if (path == "/favicon.ico") {
-            return WebResourceResponse("image/x-icon", null, 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-        }
-        return blockedResponse()
     }
 
-    private fun assetResponse(assetPath: String, mime: String): WebResourceResponse {
-        return try {
-            val stream = assets.open(assetPath)
-            WebResourceResponse(mime, "utf-8", 200, "OK", emptyMap(), stream)
-        } catch (_: Throwable) {
-            blockedResponse()
-        }
+    private fun buildBootstrapHtml(): String {
+        val theme = resolvedTheme()
+        val rm = effectiveReducedMotion()
+        val bg = if (theme == "night") "#0E0E0D" else "#FF4B1F"
+        return """<!doctype html>
+<html lang="en" style="color-scheme:${if (theme == "night") "dark" else "light"};background:$bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:;">
+<title>LeakLens</title>
+<link rel="stylesheet" href="styles/squint.css">
+</head>
+<body data-theme="$theme" data-pillar="measure" data-route="measure" data-reduced-motion="$rm">
+<div id="iris-layer" class="iris-wipe" aria-hidden="true"></div>
+<main id="app-root" class="app-shell" aria-live="polite"></main>
+<div id="dial-root"></div>
+<div id="sheet-root"></div>
+<div id="toast-root" aria-live="polite"></div>
+<script src="js/app.js" defer></script>
+</body>
+</html>"""
+    }
+
+    private fun assetResponse(assetPath: String, mime: String): WebResourceResponse = try {
+        WebResourceResponse(mime, "utf-8", 200, "OK", emptyMap(), assets.open(assetPath))
+    } catch (_: Throwable) {
+        blockedResponse()
     }
 
     private fun blockedResponse(): WebResourceResponse =
-        WebResourceResponse(
-            "text/plain",
-            "utf-8",
-            403,
-            "Offline",
-            emptyMap(),
-            ByteArrayInputStream(ByteArray(0)),
-        )
+        WebResourceResponse("text/plain", "utf-8", 403, "Offline", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
-    private fun handleAppLink(host: String, path: String) {
-        webView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        when (host) {
-            "route" -> {
-                currentRoute = path.ifBlank { "measure" }
-                renderCurrentRoute()
-            }
-            "action" -> handleAction(path)
+    private fun emitEvent(name: String, payload: JSONObject) {
+        val escaped = JSONObject.quote(payload.toString())
+        mainHandler.post {
+            webView?.evaluateJavascript("window.LeakLens && window.LeakLens.onNativeEvent('$name', JSON.parse($escaped));", null)
         }
     }
 
-    private fun handleAction(action: String) {
-        when (action) {
-            "toggle-theme" -> {
-                currentTheme = if (currentTheme == "daylight") "night" else "daylight"
-                savePrefs()
-                renderCurrentRoute()
+    private fun launchLiveCameraOrSystemFallback() {
+        try {
+            liveCameraLauncher.launch(Intent(this, LiveCameraActivity::class.java))
+        } catch (_: Throwable) {
+            try {
+                systemCameraLauncher.launch(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+            } catch (t: Throwable) {
+                emitEvent("nativeResult", JSONObject().put("kind", "camera").put("status", "Failed").put("reason", t.javaClass.simpleName))
             }
-            "toggle-motion" -> {
-                reducedMotion = !reducedMotion
-                savePrefs()
-                renderSettings()
-            }
-            "toggle-sound" -> {
-                localSound = !localSound
-                savePrefs()
-                renderSettings()
-            }
-            "toggle-pii" -> {
-                piiPack = !piiPack
-                savePrefs()
-                renderSettings()
-            }
-            "toggle-history" -> {
-                maskedHistory = !maskedHistory
-                savePrefs()
-                renderSettings()
-            }
-            "toggle-second-opinion" -> {
-                secondOpinionOcr = !secondOpinionOcr
-                savePrefs()
-                renderSettings()
-            }
-            "look", "paste" -> openScanDialog("Paste text to scan", readClipboardText())
-            "diff" -> openScanDialog("Paste git diff to scan", readClipboardText())
-            "file" -> launchFilePicker()
-            "photo" -> launchPhotoPicker()
-            "open-camera" -> launchLiveCamera()
-            "seal-image" -> runSealImage()
-            "save-png" -> launchSavePng()
-            "share-device-check" -> shareDeviceCheckReport()
-            "save-device-check" -> launchSaveReport()
-            "triage-seal" -> markCurrentTriage("sealed")
-            "triage-allow" -> markCurrentTriage("allowed")
-            "triage-skip" -> markCurrentTriage("skipped")
-            "triage-why" -> showWhyFlagged()
-            "triage-undo" -> undoLastTriage()
-            "seal-it" -> runSealRedaction()
-            "redact-copy" -> copySealedText()
-            "share-receipt" -> shareReceipt()
-            "device-check" -> showDeviceCheck()
-            "airplane-test" -> showAirplaneCheck()
-            "runbooks" -> showRunbooks()
-            "vault-register" -> openVaultDialog()
-            "burn-memory" -> {
-                activeInput = ""
-                lastRedacted = ""
-                activeRgb = null
-                activeRectsCsv = ""
-                lastSealedPng = null
-                findings.clear()
-                lastScore = 0
-                lastBand = "clear"
-                triageIndex = 0
-                currentRoute = "measure"
-                renderCurrentRoute()
-            }
-            else -> renderCurrentRoute()
         }
     }
 
-    private fun savePrefs() {
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putString("theme", currentTheme)
-            .putBoolean("reduced_motion", reducedMotion)
-            .putBoolean("local_sound", localSound)
-            .putBoolean("pii_pack", piiPack)
-            .putBoolean("masked_history", maskedHistory)
-            .putBoolean("second_opinion_ocr", secondOpinionOcr)
-            .apply()
-    }
-
-    private fun readClipboardText(): String {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
-        val clip = cm.primaryClip ?: return ""
-        if (clip.itemCount == 0) return ""
-        return clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
-    }
-
-    private fun openScanDialog(title: String, prefill: String) {
-        val input = EditText(this).apply {
-            setText(prefill)
-            hint = "Paste logs, env vars, JSON, or git diff"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 4
-            maxLines = 10
+    private fun bitmapToRgb(bmp: Bitmap): Triple<Int, Int, ByteArray> {
+        val w = bmp.width
+        val h = bmp.height
+        val pixels = IntArray(w * h)
+        bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+        val rgb = ByteArray(w * h * 3)
+        var pos = 0
+        for (px in pixels) {
+            rgb[pos++] = ((px shr 16) and 0xFF).toByte()
+            rgb[pos++] = ((px shr 8) and 0xFF).toByte()
+            rgb[pos++] = (px and 0xFF).toByte()
         }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(input)
-            .setPositiveButton("Scan offline") { _, _ ->
-                val text = input.text?.toString().orEmpty()
-                if (text.isBlank()) {
-                    showPanel(
-                        pillar = "measure",
-                        nav = "MEASURE",
-                        badge = "EMPTY",
-                        headline = "Nothing to look at.",
-                        body = "Paste text, a config snippet, or pick a file to run the local 42-rule scanner.",
-                        actions = "Paste text|app://action/paste;Pick file|app://action/file;Back|app://route/measure",
-                    )
-                } else {
-                    runScan(text, "PASTE")
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        return Triple(w, h, rgb)
     }
 
-    private fun launchFilePicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/*", "application/json", "application/xml"))
-        }
-        startActivityForResult(intent, REQ_PICK_FILE)
-    }
-
-    private fun launchPhotoPicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-        }
-        startActivityForResult(intent, REQ_PICK_PHOTO)
-    }
-
-    private fun launchLiveCamera() {
-        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            startActivityForResult(Intent(this, LiveCameraActivity::class.java), REQ_LIVE_CAMERA)
-        } else {
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA_PERM)
-        }
-    }
-
-    private fun decodeImageToRgbInMemory(uri: android.net.Uri): Triple<Int, Int, ByteArray>? {
+    private fun decodeImageToRgbInMemory(uri: Uri): Triple<Int, Int, ByteArray>? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -564,624 +569,352 @@ class MainActivity : Activity() {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val bitmap = contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, opts)
-        } ?: return null
-        val w = bitmap.width
-        val h = bitmap.height
-        val pixels = IntArray(w * h)
-        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-        bitmap.recycle()
-        val rgb = ByteArray(w * h * 3)
-        var pos = 0
-        for (px in pixels) {
-            rgb[pos++] = ((px shr 16) and 0xFF).toByte()
-            rgb[pos++] = ((px shr 8) and 0xFF).toByte()
-            rgb[pos++] = (px and 0xFF).toByte()
-        }
-        return Triple(w, h, rgb)
+        val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
+        val out = bitmapToRgb(bmp)
+        bmp.recycle()
+        return out
     }
 
-    private fun runImageOcr(width: Int, height: Int, rgb: ByteArray, source: String) {
+    private fun runImageOcrAsync(width: Int, height: Int, rgb: ByteArray, source: String) {
         activeRgb = rgb
         activeRgbW = width
         activeRgbH = height
-        showPanel("measure", source, "SCANNING", "Squinting at pixels...", "Running embedded paddle-rten OCR (ppocrv6-tiny, Apache-2.0) strictly in memory.", "Cancel|app://route/measure")
         Thread {
-            val json = nativeScanRgb(width, height, rgb).decodeToString()
-            runOnUiThread {
-                findings.clear()
-                var latencyMs = 0L
-                var lineCount = 0
-                val rectCsv = StringBuilder()
-                try {
-                    val obj = JSONObject(json)
-                    lastScore = obj.optInt("score", 0)
-                    lastBand = obj.optString("band", "clear")
-                    latencyMs = obj.optLong("ocr_latency_ms", 0)
-                    lineCount = obj.optInt("line_count", 0)
-                    val rects = obj.optJSONArray("rects")
-                    if (rects != null) {
-                        for (i in 0 until rects.length()) {
-                            val r = rects.getJSONObject(i)
-                            if (rectCsv.isNotEmpty()) rectCsv.append(';')
-                            rectCsv.append("${r.optDouble("x")},${r.optDouble("y")},${r.optDouble("width")},${r.optDouble("height")}")
-                        }
-                    }
-                    val arr = obj.optJSONArray("findings")
-                    if (arr != null) {
-                        for (i in 0 until arr.length()) {
-                            val f = arr.getJSONObject(i)
-                            findings.add(
-                                FindingItem(
-                                    kind = f.optString("kind", "unknown"),
-                                    severity = f.optString("severity", "low"),
-                                    start = f.optInt("start", 0),
-                                    end = f.optInt("end", 0),
-                                    preview = f.optString("preview", "****"),
-                                ),
-                            )
-                        }
-                    }
-                } catch (_: Throwable) {}
-                activeRectsCsv = rectCsv.toString()
-                val secondNote = if (secondOpinionOcr) {
-                    "Second-opinion OCR: ON (proprietary ML Kit AAR not bundled in pure-Rust APK; falls back to pixel residual + primary OCR)."
-                } else {
-                    "Second-opinion OCR: OFF (default)."
-                }
-                showPanel(
-                    pillar = if (findings.isEmpty()) "measure" else "seal",
-                    nav = source,
-                    badge = "SCORE ${lastScore.toString().padStart(2, '0')}",
-                    headline = if (findings.isEmpty()) "Nothing. Suspiciously clean." else "A few things. Fixable.",
-                    body = "IMAGE: ${width}x${height} px (in-memory only)\nOCR: paddle-rten · ${latencyMs}ms · $lineCount line(s)\nFINDINGS: ${findings.size} (${lastBand.uppercase()})\n$secondNote\n\nGate G1: DEFERRED - unmeasured on device.",
-                    actions = "Seal & Export PNG|app://action/seal-image;Live Camera|app://action/open-camera;Measure|app://route/measure",
-                )
-            }
-        }.start()
-    }
-
-    private fun runSealImage() {
-        val rgb = activeRgb
-        if (rgb == null || activeRgbW <= 0 || activeRgbH <= 0) {
-            showPanel("seal", "SEAL IMAGE", "NO IMAGE", "No image loaded yet.", "Import a photo or capture from Live Camera first.", "Import Photo|app://action/photo;Live Camera|app://action/open-camera;Back|app://route/seal")
-            return
-        }
-        val ts = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }.format(Date())
-        Thread {
-            val prov = if (secondOpinionOcr) "mlkit-unavailable-pure-rust" else ""
-            val json = nativeSealRgb(
-                activeRgbW,
-                activeRgbH,
-                rgb,
-                activeRectsCsv.encodeToByteArray(),
-                -1,
-                prov.encodeToByteArray(),
-                buildHash.encodeToByteArray(),
-                ts.encodeToByteArray(),
-            ).decodeToString()
-            runOnUiThread {
-                try {
-                    val obj = JSONObject(json)
-                    val passed = obj.optBoolean("proof_passed", false)
-                    val b64 = obj.optString("metadata_free_png_b64", "")
-                    lastSealedPng = if (b64.isNotEmpty()) Base64.decode(b64, Base64.DEFAULT) else null
-                    val body = buildString {
-                        appendLine("PROOF: ${if (passed) "PASS" else "FAIL"} (${obj.optString("proof_label", "best-effort")})")
-                        appendLine("BARS BURNED: ${obj.optInt("bar_count", 0)} (opaque #111110)")
-                        appendLine("SURVIVING OCR: ${obj.optInt("surviving_ocr_findings", 0)}")
-                        appendLine("RESIDUAL PIXEL BOXES: ${obj.optInt("residual_pixel_boxes", 0)}")
-                        appendLine("INPUT SHA-256: ${obj.optString("input_sha256").take(16)}...")
-                        appendLine("OUTPUT SHA-256: ${obj.optString("output_sha256").take(16)}...")
-                        appendLine("EXPORT: fresh metadata-free PNG (IHDR/IDAT/IEND only)")
-                        appendLine()
-                        append(obj.optString("disclosure", "Best-effort check: cannot prove absence of text the OCR cannot read."))
-                    }
-                    showPanel("seal", "SEAL IMAGE", "BEST-EFFORT", if (passed) "Sealed. I checked twice." else "Check flagged residue.", body, "Save Sealed PNG|app://action/save-png;Receipt|app://route/receipt;Burn memory|app://action/burn-memory")
-                } catch (t: Throwable) {
-                    showPanel("seal", "SEAL IMAGE", "ERROR", "Seal failed.", "${t.javaClass.simpleName}: ${t.message}", "Back|app://route/seal")
-                }
-            }
-        }.start()
-    }
-
-    private fun launchSavePng() {
-        if (lastSealedPng == null) {
-            runSealImage()
-            return
-        }
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/png"
-            putExtra(Intent.EXTRA_TITLE, "leaklens-sealed.png")
-        }
-        startActivityForResult(intent, REQ_SAVE_PNG)
-    }
-
-    private fun shareDeviceCheckReport() {
-        if (lastDeviceCheckReport.isEmpty()) return
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "LeakLens Device Check Report (counts only)")
-            putExtra(Intent.EXTRA_TEXT, lastDeviceCheckReport)
-        }
-        startActivity(Intent.createChooser(send, "Share counts-only Device Check"))
-    }
-
-    private fun launchSaveReport() {
-        if (lastDeviceCheckReport.isEmpty()) return
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TITLE, "leaklens-device-check.txt")
-        }
-        startActivityForResult(intent, REQ_SAVE_REPORT)
-    }
-
-    private fun handleShareIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
-        if (intent.type?.startsWith("text/") != true) return
-        val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        runScan(shared, "AIRLOCK")
-    }
-
-    private fun runScan(raw: String, source: String) {
-        activeInput = raw
-        val jsonText = nativeScanText(raw.encodeToByteArray()).decodeToString()
-        findings.clear()
-        triageIndex = 0
-        lastUndoIndex = -1
-        try {
-            val obj = JSONObject(jsonText)
+            val raw = nativeScanRgb(width, height, rgb).decodeToString()
+            val obj = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
             lastScore = obj.optInt("score", 0)
-            lastBand = obj.optString("band", "clear")
-            detectorVersion = obj.optString("detector_version", detectorVersion)
-            val arr = obj.optJSONArray("findings")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val f = arr.getJSONObject(i)
-                    findings.add(
-                        FindingItem(
-                            kind = f.optString("kind", "unknown"),
-                            severity = f.optString("severity", "low"),
-                            start = f.optInt("start", 0),
-                            end = f.optInt("end", 0),
-                            preview = f.optString("preview", "****"),
-                        ),
-                    )
+            lastFindingsCount = obj.optInt("finding_count", 0)
+            val rectCsv = StringBuilder()
+            val rects = obj.optJSONArray("rects")
+            if (rects != null) {
+                for (i in 0 until rects.length()) {
+                    val r = rects.getJSONObject(i)
+                    if (rectCsv.isNotEmpty()) rectCsv.append(';')
+                    rectCsv.append("${r.optDouble("x")},${r.optDouble("y")},${r.optDouble("width")},${r.optDouble("height")}")
                 }
             }
-        } catch (_: Throwable) {
-            lastScore = 0
-            lastBand = "error"
-        }
-
-        if (findings.isEmpty()) {
-            lastRedacted = raw
-            currentRoute = "measure"
-            showPanel(
-                pillar = "measure",
-                nav = source,
-                badge = "SCORE 00",
-                headline = "Nothing. Suspiciously clean.",
-                body = "Scanned ${raw.length} characters locally using $detectorVersion.\nNo vendor prefixes or high-entropy secrets matched.\nRaw input stays in memory only.",
-                actions = "Back to Measure|app://route/measure;Scan again|app://action/paste;Prove offline|app://route/prove",
+            activeRectsCsv = rectCsv.toString()
+            emitEvent(
+                "nativeResult",
+                JSONObject()
+                    .put("kind", "imageOcr")
+                    .put("status", "Picked")
+                    .put("source", source)
+                    .put("width", width)
+                    .put("height", height)
+                    .put("scan", obj),
             )
-        } else {
-            currentRoute = "triage"
-            renderTriageCard()
-        }
-    }
-
-    private fun renderTriageCard() {
-        if (findings.isEmpty()) {
-            showPanel(
-                pillar = "measure",
-                nav = "TRIAGE",
-                badge = "EMPTY",
-                headline = "Nothing to triage.",
-                body = "Scan pasted text or a file first to inspect masked findings one by one.",
-                actions = "Scan text|app://action/paste;Pick file|app://action/file;Measure|app://route/measure",
-            )
-            return
-        }
-        val idx = triageIndex.coerceIn(0, findings.lastIndex)
-        val item = findings[idx]
-        val sealedCount = findings.count { it.status == "sealed" }
-        val pendingCount = findings.count { it.status == "pending" }
-        val body = buildString {
-            appendLine("FINDING ${idx + 1} OF ${findings.size}  |  EXPOSURE SCORE: ${lastScore.toString().padStart(2, '0')} (${lastBand.uppercase()})")
-            appendLine("TYPE: ${item.kind}")
-            appendLine("SEVERITY: ${item.severity.uppercase()}")
-            appendLine("PREVIEW: ${item.preview}  (bytes ${item.start}..${item.end})")
-            appendLine("STATUS: ${item.status.uppercase()}  |  SEALED: $sealedCount  |  PENDING: $pendingCount")
-            appendLine()
-            append("Raw characters are masked in memory. Review before sealing.")
-        }
-        val actions = buildString {
-            append("Seal it|app://action/triage-seal;")
-            append("It's fine|app://action/triage-allow;")
-            append("Why flagged|app://action/triage-why;")
-            append("Skip|app://action/triage-skip;")
-            if (lastUndoIndex >= 0) append("Undo|app://action/triage-undo;")
-            append("Redact & Receipt|app://action/seal-it")
-        }
-        showPanel(
-            pillar = "measure",
-            nav = "TRIAGE",
-            badge = "SCORE ${lastScore.toString().padStart(2, '0')}",
-            headline = "One by one.",
-            body = body,
-            actions = actions,
-        )
-    }
-
-    private fun markCurrentTriage(newStatus: String) {
-        if (findings.isEmpty()) {
-            renderTriageCard()
-            return
-        }
-        val idx = triageIndex.coerceIn(0, findings.lastIndex)
-        lastUndoIndex = idx
-        lastUndoPrevStatus = findings[idx].status
-        findings[idx].status = newStatus
-        if (idx < findings.lastIndex) {
-            triageIndex = idx + 1
-            renderTriageCard()
-        } else {
-            runSealRedaction()
-        }
-    }
-
-    private fun undoLastTriage() {
-        if (lastUndoIndex in findings.indices) {
-            findings[lastUndoIndex].status = lastUndoPrevStatus
-            triageIndex = lastUndoIndex
-            lastUndoIndex = -1
-        }
-        renderTriageCard()
-    }
-
-    private fun showWhyFlagged() {
-        if (findings.isEmpty()) {
-            renderTriageCard()
-            return
-        }
-        val item = findings[triageIndex.coerceIn(0, findings.lastIndex)]
-        showPanel(
-            pillar = "measure",
-            nav = "EVIDENCE",
-            badge = item.severity.uppercase(),
-            headline = "Why flagged.",
-            body = "Rule family: ${item.kind}\nSpan: bytes ${item.start}..${item.end}\nMask: ${item.preview}\n\nMatched locally by LeakLens $detectorVersion using deterministic prefix, structural, checksum, or entropy rules.\n\nNo raw secret text is stored or logged.",
-            actions = "Back to Triage|app://route/triage;Seal now|app://action/triage-seal",
-        )
-    }
-
-    private fun runSealRedaction() {
-        if (activeInput.isEmpty()) {
-            showPanel(
-                pillar = "seal",
-                nav = "SEAL",
-                badge = "BEST-EFFORT",
-                headline = "Nothing to seal yet.",
-                body = "Paste text, a diff, or pick a file to redact detected secrets strictly in memory.",
-                actions = "Scan text|app://action/paste;Pick file|app://action/file;Measure|app://route/measure",
-            )
-            return
-        }
-        lastRedacted = nativeRedactText(activeInput.encodeToByteArray()).decodeToString()
-        val sample = if (lastRedacted.length > 600) {
-            lastRedacted.take(600) + "\n... [truncated preview]"
-        } else {
-            lastRedacted
-        }
-        showPanel(
-            pillar = "seal",
-            nav = "SEAL",
-            badge = "BEST-EFFORT",
-            headline = "Sealed. I checked twice.",
-            body = "Redacted ${findings.size} finding(s) in memory.\n\n$sample\n\nProof label: best-effort (cannot prove absence of text OCR cannot read).",
-            actions = "Copy sealed|app://action/redact-copy;Receipt|app://route/receipt;Burn memory|app://action/burn-memory",
-        )
-    }
-
-    private fun copySealedText() {
-        if (lastRedacted.isEmpty()) {
-            runSealRedaction()
-            return
-        }
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("LeakLens redacted", lastRedacted))
-        showPanel(
-            pillar = "seal",
-            nav = "SEAL",
-            badge = "COPIED",
-            headline = "Sealed text copied.",
-            body = "Only the redacted output was placed on your clipboard.\nScore: ${lastScore.toString().padStart(2, '0')} | Findings: ${findings.size}\n\nNext: view or share the content-free Redaction Receipt.",
-            actions = "View Receipt|app://route/receipt;Share Receipt|app://action/share-receipt;Burn memory|app://action/burn-memory",
-        )
-    }
-
-    private fun shareReceipt() {
-        val summary = buildString {
-            appendLine("LeakLens Redaction Receipt (best-effort)")
-            appendLine("Build: $buildHash (v0.1.0-beta.5)")
-            appendLine("Exposure Score: ${lastScore.toString().padStart(2, '0')} (${lastBand.uppercase()})")
-            appendLine("Findings detected: ${findings.size}")
-            appendLine("Detector: $detectorVersion")
-            appendLine("Gate G1: DEFERRED - unmeasured on device")
-            append("Note: best-effort check; contains counts and metadata only.")
-        }
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, summary)
-        }
-        startActivity(Intent.createChooser(send, "Share content-free receipt"))
-    }
-
-    private fun showDeviceCheck() {
-        showPanel("prove", "DEVICE CHECK", "MEASURING", "Running local check...", "Timing embedded paddle-rten OCR on an in-memory blank probe frame (zero images saved).", "Cancel|app://route/prove")
-        Thread {
-            // Run 3 real in-memory synthetic probe frames (no network, no stored images).
-            val probe = ByteArray(160 * 64 * 3) { 240.toByte() }
-            val timings = mutableListOf<Float>()
-            repeat(3) {
-                val startNs = System.nanoTime()
-                nativeScanRgb(160, 64, probe)
-                timings.add((System.nanoTime() - startNs) / 1_000_000f)
-            }
-            timings.sort()
-            val ocrP50 = if (LiveCameraActivity.lastOcrP50Ms > 0f) LiveCameraActivity.lastOcrP50Ms else timings[timings.size / 2]
-            val ocrP95 = if (LiveCameraActivity.lastOcrP95Ms > 0f) LiveCameraActivity.lastOcrP95Ms else timings.last()
-            val fpsP50 = LiveCameraActivity.lastPreviewFpsP50
-            val fpsP95 = LiveCameraActivity.lastPreviewFpsP95
-            val jankPct = LiveCameraActivity.lastJankPct
-            val thermal = LiveCameraActivity.lastThermalCollapse
-            val report = nativeExportDeviceCheckText(
-                fpsP50,
-                fpsP95,
-                jankPct,
-                ocrP50,
-                ocrP95,
-                thermal,
-                "${Build.MANUFACTURER} ${Build.MODEL}".encodeToByteArray(),
-                "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})".encodeToByteArray(),
-                Build.SUPPORTED_ABIS.joinToString(", ").encodeToByteArray(),
-                "v0.1.0-beta.6".encodeToByteArray(),
-            ).decodeToString()
-            lastDeviceCheckReport = report
-            runOnUiThread {
-                showPanel(
-                    pillar = "prove",
-                    nav = "DEVICE CHECK",
-                    badge = "G1 DEFERRED",
-                    headline = "Local check ready.",
-                    body = report,
-                    actions = "Share Report (.txt)|app://action/share-device-check;Save Report (.txt)|app://action/save-device-check;Live Camera|app://action/open-camera;Back|app://route/prove",
-                )
-            }
         }.start()
-    }
-
-    private fun showAirplaneCheck() {
-        val airplaneOn = try {
-            Settings.Global.getInt(contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
-        } catch (_: Throwable) {
-            false
-        }
-        val perms = try {
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                packageManager.getPackageInfo(
-                    packageName,
-                    PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()),
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
-            }
-            info.requestedPermissions?.toList().orEmpty()
-        } catch (_: Throwable) {
-            emptyList()
-        }
-        val permText = if (perms.isEmpty()) "NONE (zero permissions declared)" else perms.joinToString("\n")
-        showPanel(
-            pillar = "prove",
-            nav = "AIRPLANE",
-            badge = if (airplaneOn) "OFFLINE" else "ONLINE",
-            headline = if (airplaneOn) "Airplane mode on." else "Flip airplane mode.",
-            body = "AIRPLANE_MODE_ON: $airplaneOn\n\nDECLARED OS PERMISSIONS:\n$permText\n\nLeakLens has zero INTERNET permission and blocks all non-local WebView requests.",
-            actions = "Refresh check|app://action/airplane-test;Scan text offline|app://action/paste;Back|app://route/prove",
-        )
-    }
-
-    private fun showRunbooks() {
-        showPanel(
-            pillar = "prove",
-            nav = "RUNBOOKS",
-            badge = "OFFLINE",
-            headline = "Leaked a key? Do this.",
-            body = "1. AWS Access Key (AKIA/ASIA):\n   IAM -> Users -> Security credentials -> Deactivate & Delete. Check CloudTrail.\n\n2. GitHub Token (ghp_/github_pat_):\n   Settings -> Developer settings -> Tokens -> Revoke immediately.\n\n3. Slack / API Token:\n   Regenerate in workspace app settings and invalidate old sessions.\n\n4. Committed to Git:\n   Rotate FIRST, then rewrite history with git-filter-repo.",
-            actions = "Back to Prove|app://route/prove;Scan a diff|app://action/diff",
-        )
-    }
-
-    private fun openVaultDialog() {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val labelInput = EditText(this).apply { hint = "Label (e.g. prod-aws)" }
-        val secretInput = EditText(this).apply {
-            hint = "Secret to fingerprint (wiped immediately)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8)
-            addView(labelInput)
-            addView(secretInput)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Register SHA-256 fingerprint")
-            .setView(container)
-            .setPositiveButton("Hash & wipe") { _, _ ->
-                val label = labelInput.text?.toString()?.trim().orEmpty().ifBlank { "entry" }
-                val raw = secretInput.text?.toString().orEmpty()
-                secretInput.setText("")
-                if (raw.length < 8) {
-                    showPanel(
-                        pillar = "measure",
-                        nav = "VAULT",
-                        badge = "TOO SHORT",
-                        headline = "Use at least 8 chars.",
-                        body = "Short inputs are weak fingerprints and rejected to prevent brute-force guessing.",
-                        actions = "Try again|app://action/vault-register;Back|app://route/vault",
-                    )
-                    return@setPositiveButton
-                }
-                val digest = MessageDigest.getInstance("SHA-256")
-                    .digest(raw.encodeToByteArray())
-                    .take(8)
-                    .joinToString("") { "%02x".format(it) }
-                val existing = prefs.getString("vault_entries", "").orEmpty()
-                val updated = (listOf("$label:$digest") + existing.lines().filter { it.isNotBlank() })
-                    .take(12)
-                    .joinToString("\n")
-                prefs.edit().putString("vault_entries", updated).apply()
-                showPanel(
-                    pillar = "measure",
-                    nav = "VAULT",
-                    badge = "STORED HASH",
-                    headline = "Fingerprint saved.",
-                    body = "Raw input discarded.\n\nSAVED FINGERPRINTS (label:sha256-prefix):\n$updated",
-                    actions = "Register another|app://action/vault-register;Measure|app://route/measure",
-                )
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun renderSettings() {
-        val body = buildString {
-            appendLine("Theme: ${currentTheme.uppercase()}")
-            appendLine("Reduced motion: ${if (reducedMotion) "ON" else "OFF"}")
-            appendLine("Local sound: ${if (localSound) "ON" else "OFF"}")
-            appendLine("PII pack: ${if (piiPack) "ON" else "OFF"}")
-            appendLine("Masked history: ${if (maskedHistory) "ON" else "OFF"}")
-            appendLine("Second-opinion OCR: ${if (secondOpinionOcr) "ON (ML Kit AAR not bundled)" else "OFF (default)"}")
-            appendLine()
-            append("Gate G1: DEFERRED - unmeasured on device")
-        }
-        val actions = buildString {
-            append("Theme (${currentTheme.uppercase()})|app://action/toggle-theme;")
-            append("Motion (${if (reducedMotion) "ON" else "OFF"})|app://action/toggle-motion;")
-            append("Sound (${if (localSound) "ON" else "OFF"})|app://action/toggle-sound;")
-            append("PII (${if (piiPack) "ON" else "OFF"})|app://action/toggle-pii;")
-            append("2nd OCR (${if (secondOpinionOcr) "ON" else "OFF"})|app://action/toggle-second-opinion;")
-            append("Vault|app://route/vault;")
-            append("Gallery|app://route/gallery;")
-            append("Back|app://route/measure")
-        }
-        showPanel(
-            pillar = "measure",
-            nav = "SETTINGS",
-            badge = "OFFLINE",
-            headline = "Service panel.",
-            body = body,
-            actions = actions,
-        )
-    }
-
-    private fun renderCurrentRoute() {
-        when (currentRoute) {
-            "triage" -> renderTriageCard()
-            "settings" -> renderSettings()
-            else -> {
-                val pillar = when (currentRoute) {
-                    "seal", "receipt" -> "seal"
-                    "prove" -> "prove"
-                    else -> "measure"
-                }
-                applySystemBarColors(pillar)
-                currentHtml = nativeRenderRoute(
-                    routeId = currentRoute.encodeToByteArray(),
-                    theme = currentTheme.encodeToByteArray(),
-                    score = lastScore,
-                    findingCount = findings.size,
-                    buildHash = buildHash.encodeToByteArray(),
-                    sbomCount = 177,
-                    irisActive = false,
-                    cssHref = "styles/squint.css".encodeToByteArray(),
-                )
-                reloadVirtualPage()
-            }
-        }
-    }
-
-    private fun showPanel(
-        pillar: String,
-        nav: String,
-        badge: String,
-        headline: String,
-        body: String,
-        actions: String,
-    ) {
-        applySystemBarColors(pillar)
-        currentHtml = nativeRenderPanel(
-            pillar = pillar.encodeToByteArray(),
-            theme = currentTheme.encodeToByteArray(),
-            navLabel = nav.encodeToByteArray(),
-            badge = badge.encodeToByteArray(),
-            headline = headline.encodeToByteArray(),
-            bodyText = body.encodeToByteArray(),
-            actionsPipe = actions.encodeToByteArray(),
-            cssHref = "styles/squint.css".encodeToByteArray(),
-        )
-        reloadVirtualPage()
-    }
-
-    private fun reloadVirtualPage() {
-        renderTick += 1
-        webView?.loadUrl("https://$VIRTUAL_HOST/?r=$renderTick")
-    }
-
-    private fun applySystemBarColors(pillar: String) {
-        val (bgHex, darkIcons) = if (currentTheme == "night") {
-            "#0E0E0D" to false
-        } else {
-            when (pillar) {
-                "seal" -> "#1F3BFF" to false
-                "prove" -> "#BFF3D2" to true
-                else -> "#FF4B1F" to true
-            }
-        }
-        val color = Color.parseColor(bgHex)
-        @Suppress("DEPRECATION")
-        window.statusBarColor = color
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = color
-        window.decorView.setBackgroundColor(color)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.insetsController?.setSystemBarsAppearance(if (darkIcons) mask else 0, mask)
-        }
     }
 
     private fun showOfflineError(message: String) {
-        val textView = TextView(this).apply {
+        val tv = TextView(this).apply {
             text = message
             setTextColor(Color.parseColor("#F2EEE6"))
             setBackgroundColor(Color.parseColor("#0E0E0D"))
             textSize = 14f
             setPadding(48, 96, 48, 96)
         }
-        val scroll = ScrollView(this).apply {
-            fitsSystemWindows = true
-            setBackgroundColor(Color.parseColor("#0E0E0D"))
-            addView(textView)
+        setContentView(ScrollView(this).apply { addView(tv) })
+    }
+
+    inner class NativeBridge {
+        @JavascriptInterface
+        fun getState(): String {
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return JSONObject()
+                .put("themePref", themePreference)
+                .put("theme", resolvedTheme())
+                .put("reducedMotion", effectiveReducedMotion())
+                .put("reducedMotionFollowsSystem", reducedMotionOverride == null)
+                .put("localSound", localSound)
+                .put("piiPack", piiPack)
+                .put("maskedHistory", maskedHistory)
+                .put("secondOpinionOcr", secondOpinionOcr)
+                .put("actionsAsList", actionsAsList)
+                .put("dialEdge", dialEdge)
+                .put("hasCamera", packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
+                .put("vaultEntries", prefs.getString("vault_entries", "") ?: "")
+                .put("version", JSONObject(nativeVersion().decodeToString()))
+                .toString()
         }
-        setContentView(scroll)
+
+        @JavascriptInterface
+        fun setPillar(pillar: String) {
+            mainHandler.post { applySystemBarAppearance(pillar) }
+        }
+
+        @JavascriptInterface
+        fun haptic(kind: String) {
+            mainHandler.post {
+                val flag = when (kind) {
+                    "thud" -> HapticFeedbackConstants.LONG_PRESS
+                    "rattle" -> HapticFeedbackConstants.KEYBOARD_TAP
+                    else -> HapticFeedbackConstants.CLOCK_TICK
+                }
+                webView?.performHapticFeedback(flag)
+            }
+        }
+
+        @JavascriptInterface
+        fun scanText(text: String): String {
+            val res = nativeScanText(text.take(MAX_SCAN_BYTES).encodeToByteArray()).decodeToString()
+            val obj = try { JSONObject(res) } catch (_: Throwable) { JSONObject() }
+            lastScore = obj.optInt("score", 0)
+            lastFindingsCount = obj.optInt("finding_count", 0)
+            return res
+        }
+
+        @JavascriptInterface
+        fun redactText(text: String): String =
+            nativeRedactText(text.take(MAX_SCAN_BYTES).encodeToByteArray()).decodeToString()
+
+        @JavascriptInterface
+        fun readClipboardExplicit(): String {
+            // ONLY called on explicit user "Paste" tap — never auto-read.
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+            val clip = cm.primaryClip ?: return ""
+            if (clip.itemCount == 0) return ""
+            return clip.getItemAt(0).coerceToText(this@MainActivity)?.toString().orEmpty()
+        }
+
+        @JavascriptInterface
+        fun copySensitive(text: String) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            val clip = ClipData.newPlainText("LeakLens sealed", text)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+            }
+            cm.setPrimaryClip(clip)
+            clipClearRunnable?.let { mainHandler.removeCallbacks(it) }
+            clipClearRunnable = Runnable {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    cm.clearPrimaryClip()
+                } else {
+                    cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                }
+            }.also { mainHandler.postDelayed(it, CLIP_CLEAR_MS) }
+        }
+
+        @JavascriptInterface
+        fun openCamera() {
+            mainHandler.post {
+                if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+                    emitEvent("nativeResult", JSONObject().put("kind", "camera").put("status", "Failed").put("reason", "No camera hardware detected"))
+                    return@post
+                }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    launchLiveCameraOrSystemFallback()
+                } else {
+                    cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openAppSettings() {
+            mainHandler.post {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null),
+                    ),
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun openGallery() {
+            mainHandler.post {
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Intent(MediaStore.ACTION_PICK_IMAGES).apply { type = "image/*" }
+                } else {
+                    Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+                }
+                try {
+                    galleryLauncher.launch(intent)
+                } catch (t: Throwable) {
+                    emitEvent("nativeResult", JSONObject().put("kind", "gallery").put("status", "Failed").put("reason", t.javaClass.simpleName))
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openFilePicker() {
+            mainHandler.post {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(
+                        Intent.EXTRA_MIME_TYPES,
+                        arrayOf("text/*", "application/json", "application/x-yaml", "text/yaml", "application/x-pem-file"),
+                    )
+                }
+                fileLauncher.launch(intent)
+            }
+        }
+
+        @JavascriptInterface
+        fun sealActiveImage(): String {
+            val rgb = activeRgb ?: return JSONObject().put("error", "no_image").toString()
+            val ts = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.format(Date())
+            val prov = if (secondOpinionOcr) "mlkit-unavailable-pure-rust" else ""
+            val raw = nativeSealRgb(
+                activeRgbW,
+                activeRgbH,
+                rgb,
+                activeRectsCsv.encodeToByteArray(),
+                -1,
+                prov.encodeToByteArray(),
+                "v0.1.0-beta.7".encodeToByteArray(),
+                ts.encodeToByteArray(),
+            ).decodeToString()
+            val obj = try { JSONObject(raw) } catch (_: Throwable) { return raw }
+            val b64 = obj.optString("metadata_free_png_b64", "")
+            lastSealedPng = if (b64.isNotEmpty()) Base64.decode(b64, Base64.DEFAULT) else null
+            return raw
+        }
+
+        @JavascriptInterface
+        fun saveSealedPng() {
+            if (lastSealedPng == null) return
+            mainHandler.post {
+                savePngLauncher.launch(
+                    Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_TITLE, "leaklens-sealed.png")
+                    },
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun runDeviceCheck(): String {
+            val probe = ByteArray(160 * 64 * 3) { 240.toByte() }
+            val times = mutableListOf<Float>()
+            repeat(3) {
+                val t0 = System.nanoTime()
+                nativeScanRgb(160, 64, probe)
+                times.add((System.nanoTime() - t0) / 1_000_000f)
+            }
+            times.sort()
+            val p50 = if (LiveCameraActivity.lastOcrP50Ms > 0f) LiveCameraActivity.lastOcrP50Ms else times[1]
+            val p95 = if (LiveCameraActivity.lastOcrP95Ms > 0f) LiveCameraActivity.lastOcrP95Ms else times.last()
+            lastDeviceCheckReport = nativeExportDeviceCheckText(
+                LiveCameraActivity.lastPreviewFpsP50,
+                LiveCameraActivity.lastPreviewFpsP95,
+                LiveCameraActivity.lastJankPct,
+                p50,
+                p95,
+                LiveCameraActivity.lastThermalCollapse,
+                "${Build.MANUFACTURER} ${Build.MODEL}".encodeToByteArray(),
+                "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})".encodeToByteArray(),
+                Build.SUPPORTED_ABIS.joinToString(", ").encodeToByteArray(),
+                "v0.1.0-beta.7".encodeToByteArray(),
+            ).decodeToString()
+            return lastDeviceCheckReport
+        }
+
+        @JavascriptInterface
+        fun shareText(title: String, body: String) {
+            mainHandler.post {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, title)
+                    putExtra(Intent.EXTRA_TEXT, body)
+                }
+                startActivity(Intent.createChooser(intent, title))
+            }
+        }
+
+        @JavascriptInterface
+        fun saveDeviceCheckReport() {
+            if (lastDeviceCheckReport.isEmpty()) return
+            mainHandler.post {
+                saveReportLauncher.launch(
+                    Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TITLE, "leaklens-device-check.txt")
+                    },
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun getProveInfo(): String {
+            val airplane = try {
+                Settings.Global.getInt(contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
+            } catch (_: Throwable) { false }
+            val perms = try {
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getPackageInfo(
+                        packageName,
+                        PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+                }
+                info.requestedPermissions?.toList().orEmpty()
+            } catch (_: Throwable) { emptyList() }
+            return JSONObject()
+                .put("airplaneOn", airplane)
+                .put("permissions", org.json.JSONArray(perms))
+                .put("sbomCount", 177)
+                .put("gateG1", "DEFERRED - unmeasured on device")
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun registerVault(label: String, secret: String): String {
+            if (secret.length < 8) return JSONObject().put("error", "Minimum 8 characters").toString()
+            val hash = MessageDigest.getInstance("SHA-256")
+                .digest(secret.encodeToByteArray())
+                .take(8)
+                .joinToString("") { "%02x".format(it) }
+            val cleanLabel = label.trim().ifBlank { "entry" }.take(32)
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prev = prefs.getString("vault_entries", "").orEmpty()
+            val next = (listOf("$cleanLabel:$hash") + prev.lines().filter { it.isNotBlank() }).take(16).joinToString("\n")
+            prefs.edit().putString("vault_entries", next).apply()
+            return JSONObject().put("entries", next).toString()
+        }
+
+        @JavascriptInterface
+        fun updatePref(key: String, value: String): String {
+            val editor = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            when (key) {
+                "themePref" -> { themePreference = value; editor.putString("theme_pref", value) }
+                "reducedMotion" -> {
+                    val v = value == "true"
+                    reducedMotionOverride = v
+                    editor.putBoolean("reduced_motion_override", v)
+                }
+                "localSound" -> { localSound = value == "true"; editor.putBoolean("local_sound", localSound) }
+                "piiPack" -> { piiPack = value == "true"; editor.putBoolean("pii_pack", piiPack) }
+                "maskedHistory" -> { maskedHistory = value == "true"; editor.putBoolean("masked_history", maskedHistory) }
+                "secondOpinionOcr" -> { secondOpinionOcr = value == "true"; editor.putBoolean("second_opinion_ocr", secondOpinionOcr) }
+                "actionsAsList" -> { actionsAsList = value == "true"; editor.putBoolean("actions_as_list", actionsAsList) }
+                "dialEdge" -> { dialEdge = if (value == "left") "left" else "right"; editor.putString("dial_edge", dialEdge) }
+            }
+            editor.apply()
+            mainHandler.post { applySystemBarAppearance(currentPillar) }
+            return getState()
+        }
+
+        @JavascriptInterface
+        fun burnMemory() {
+            activeRgb = null
+            activeRectsCsv = ""
+            lastSealedPng = null
+            lastScore = 0
+            lastFindingsCount = 0
+        }
     }
 }

@@ -25,8 +25,8 @@ android {
         applicationId = "com.leaklens.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("LEAKLENS_VERSION_CODE") ?: "6").toInt()
-        versionName = System.getenv("LEAKLENS_VERSION_NAME") ?: "0.1.0-beta.6"
+        versionCode = (System.getenv("LEAKLENS_VERSION_CODE") ?: "7").toInt()
+        versionName = System.getenv("LEAKLENS_VERSION_NAME") ?: "0.1.0-beta.7"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -52,8 +52,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -82,12 +86,13 @@ android {
     sourceSets["main"].res.srcDir(layout.buildDirectory.dir("generated/leaklensRes"))
 }
 
-// Copy single-source-of-truth CSS, OFL variable fonts, and SQUINT icons from repo root
-// so zero duplicate binary files are committed under android/.
+// Copy single-source-of-truth CSS, audited local JS runtime, OFL variable fonts,
+// and SQUINT icons from repo root (zero duplicate binaries committed under android/).
 val syncAssets = tasks.register("syncLeakLensAssets") {
     val outAssets = layout.buildDirectory.dir("generated/leaklensAssets")
     val outRes = layout.buildDirectory.dir("generated/leaklensRes")
     inputs.dir(File(repoRoot, "assets/styles"))
+    inputs.dir(File(repoRoot, "assets/js"))
     inputs.dir(File(repoRoot, "assets/fonts/squint"))
     inputs.dir(File(repoRoot, "assets/brand/rendered/android"))
     outputs.dirs(outAssets, outRes)
@@ -100,6 +105,12 @@ val syncAssets = tasks.register("syncLeakLensAssets") {
 
         val cssDir = File(assetRoot, "styles").apply { mkdirs() }
         File(repoRoot, "assets/styles/squint.css").copyTo(File(cssDir, "squint.css"), overwrite = true)
+
+        val jsFile = File(repoRoot, "assets/js/app.js")
+        if (jsFile.exists()) {
+            val jsDir = File(assetRoot, "js").apply { mkdirs() }
+            jsFile.copyTo(File(jsDir, "app.js"), overwrite = true)
+        }
 
         val fontsDir = File(assetRoot, "fonts/squint").apply { mkdirs() }
         File(repoRoot, "assets/fonts/squint").listFiles()?.filter { it.extension == "ttf" }?.forEach {
@@ -147,5 +158,8 @@ tasks.named("preBuild") {
 }
 
 dependencies {
-    // Zero third-party runtime dependencies — keeps the APK air-gapped and tiny.
+    // Minimal AndroidX strictly for Activity Result APIs and WindowInsets/edge-to-edge.
+    // Zero networking permissions, zero Play Services, zero CameraX, zero ML Kit AARs.
+    implementation("androidx.activity:activity:1.9.3")
+    implementation("androidx.core:core:1.15.0")
 }
