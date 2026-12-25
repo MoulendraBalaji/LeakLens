@@ -1,9 +1,9 @@
 # LeakLens Rust Rewrite — Final Report (`REPORT.md`)
 
 **Branch:** `rust-rewrite`
-**Date:** 2026-12-24
+**Date:** 2026-12-25
 **Gate G1 Status:** **`DEFERRED – unmeasured on device`** (NOT passed)
-**Release Status:** **Beta Pre-Release (`v0.1.0-beta.6`)** (*OCR accuracy not yet validated on real-world photos.*)
+**Release Status:** **Beta Pre-Release (`v0.1.0-beta.7`)** (*OCR accuracy not yet validated on real-world photos.*)
 
 ## 1. Verified vs. Unverified
 
@@ -29,6 +29,14 @@
   - Android `Camera2`/`ImageReader` live capture + photo picker OCR + metadata-free PNG export + counts-only Device Check `.txt` share/save (zero CameraX, zero ML Kit AAR, zero `INTERNET` permission).
   - iOS `AVFoundation` + `PHPicker` + optional off-by-default Apple Vision second-opinion OCR (compile-checked on `macos-15-intel`).
   - Release workflow reads `ANDROID_KEYSTORE_BASE64` / `IOS_P12_BASE64` / `IOS_PROVISION_PROFILE_BASE64` / `KEYCHAIN_PASSWORD` with safe `debug-signed`/`unsigned` fallbacks; Windows PowerShell guide added in `docs/SIGNING.md`.
+
+- **Verified Stage 13 (`ADR-0015` Path B) additions:**
+  - `assets/js/app.js` audited **359/400 lines** (`node --check` OK; zero network APIs, zero `eval`/`Function`, zero remote URLs).
+  - `cargo xtask verify` passed 100% green: `leaklens-app` **20/20** (incl. 4 new `dial.rs` tests), `leaklens-core` **42 + corpus + property + canary**, `leaklens-ocr` **16**, `leaklens-vault` **3**, `leaklens-platform` **2**, `gate motion: OK (25 entries)`, `gate features: OK (18 features)`, `gate js-runtime: OK (359/400 lines)`, `gate actions: OK (35 actions mapped)`, `gate contrast: OK (8 pillar/theme pairs >= 4.5:1 AA)`, `gate ocr-default: OK (no legacy ocrs)`.
+  - `cargo xtask motion-film`: regenerated `iris-wipe`, `dial-open`, `triage-swipe`, and `receipt-print` filmstrips under `docs/evidence/motion/` (all `changed_pixels > 0`).
+  - Android `MainActivity.kt` rewritten with Activity Result APIs, Gallery/Camera/File split, `WindowInsetsCompat` CSS var forwarding, disabled force-dark, System theme/motion defaults, explicit-tap clipboard + sensitive 60s clear, and R8 minify/shrink.
+  - iOS `LeakLensApp.swift` aligned to Path B parity (compile-checked on `macos-15-intel`, unverified on physical hardware).
+- **Stage 13 honest gap:** Local Android emulator sweep (`API 29`, `API 34`, virtual camera) could **not** run on this host (`avdmanager.bat` missing, zero AVDs configured, no phone attached). Manual sweep script recorded in [`docs/evidence/e2e-sweep.md`](docs/evidence/e2e-sweep.md).
 
 ### Unverified Here (NOT claimed as passed)
 - Physical Android / iOS device preview FPS, animation jank, mobile OCR latency/throughput, memory, and 5-minute thermal behavior (run the in-app Device Check export on Tecno Pova 5 Pro 5G / iPhone and share the `.txt` report to close Gate G1)

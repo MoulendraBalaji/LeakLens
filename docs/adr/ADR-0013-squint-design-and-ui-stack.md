@@ -1,6 +1,6 @@
 # ADR-0013 — SQUINT design system, pure-Rust HTML/SVG renderer, and Night Klein AA fix
 
-- Status: Accepted
+- Status: Accepted (UI transport superseded by ADR-0015)
 - Date: 2026-12-23
 - Scope: Stage 4 (`leaklens-app`, `assets/`, `motion.toml`, `xtask`)
 

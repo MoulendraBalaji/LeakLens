@@ -1,9 +1,10 @@
 # Non-Rust Exceptions Register
 
-All application logic and UI in the Rust rewrite is Rust. The files below are
-allowed exceptions: generated/templated platform or build files, documentation,
-styles/assets, and tool configuration. They contain no Kotlin/Swift/Dart app
-logic and no runtime network behavior.
+All core detection, OCR, sealing, vault, and UI state-machine logic is Rust.
+Under **ADR-0015 (Path B)**, the mobile WebViews pair the Rust engine with a
+small, audited local UI runtime (`assets/js/app.js`, 359 lines, zero network
+APIs, strict CSP `default-src 'none'; script-src 'self'`). The files below are
+allowed non-Rust exceptions.
 
 Line counts are recorded for the foundation state and refreshed in the same
 commit that changes a listed file. Binary assets list their byte size instead.
@@ -70,9 +71,14 @@ commit that changes a listed file. Binary assets list their byte size instead.
 | `assets\models\ppocrv6-tiny\rec.onnx` | n/a (binary; 4489813 bytes) | PP-OCRv6 Tiny recognition model (Apache-2.0); embedded and SHA-256 pinned. |
 | `assets\models\ppocrv6-tiny\dict.txt` | n/a (binary; 27156 bytes) | PP-OCRv6 Tiny character dictionary (Apache-2.0); embedded and SHA-256 pinned. |
 
-| `android\**` (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `app\build.gradle.kts`, `AndroidManifest.xml`, `data_extraction_rules.xml`, `CMakeLists.txt`, `leaklens_jni.c`, `MainActivity.kt`, `LiveCameraActivity.kt`) | ~1,450 | Thin Android host shell using platform-builtin `Camera2`/`ImageReader` + JNI trampoline (ADR-0014); zero CameraX, zero ML Kit AAR, zero third-party deps, zero `INTERNET`/`ACCESS_NETWORK_STATE` permission (only optional `CAMERA`, verified by `aapt2 dump permissions` in CI). |
-| `ios\**` (`project.yml`, `Info.plist`, `LeakLens-Bridging-Header.h`, `LeakLensApp.swift`, `Contents.json`) | ~570 | Thin iOS SwiftUI/`WKWebView`/`AVFoundation`/`PHPicker` host shell (ADR-0014); optional Apple Vision second-opinion OCR OFF by default; zero third-party deps, zero ATS exceptions (verified by `plutil` in CI). |
-| `docs\adr\ADR-0014-native-mobile-ffi-shells.md` | 26 | ADR documenting `leaklens-ffi` and thin mobile shells. |
+| `assets\js\app.js` | 359 | **Stage 13 ADR-0015 Path B audited local UI runtime.** In-place DOM patching, Rotary Dial gestures, private editor overlay, Triage swipe deck, Vault form, and Settings toggles. Zero `fetch`/`XHR`/`WebSocket`/`EventSource`/`sendBeacon`/`eval`/`Function`, zero remote URLs, zero secret persistence. Enforced `<= 400` lines by `cargo xtask verify`. |
+| `actions.toml` | 175 | Stage 13 no-dead-control registry mapping every `data-action` to handler, expected result, and test. |
+| `android\**` (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `app\build.gradle.kts`, `AndroidManifest.xml`, `data_extraction_rules.xml`, `themes.xml`, `proguard-rules.pro`, `CMakeLists.txt`, `leaklens_jni.c`, `MainActivity.kt`, `LiveCameraActivity.kt`) | ~1,300 | Thin Android host shell using Activity Result APIs, `WindowInsetsCompat`, `Camera2`/`ImageReader`, Photo Picker (`ACTION_PICK_IMAGES`/`ACTION_PICK`), `ACTION_OPEN_DOCUMENT`, R8 shrinking, and JNI trampoline (ADR-0014/0015). Minimal AndroidX deps: `androidx.activity:activity:1.9.3` & `androidx.core:core:1.15.0` (zero Play Services, zero CameraX, zero ML Kit AAR, zero `INTERNET`/`ACCESS_NETWORK_STATE`). |
+| `ios\**` (`project.yml`, `Info.plist`, `LeakLens-Bridging-Header.h`, `LeakLensApp.swift`, `Contents.json`) | ~625 | Best-effort iOS SwiftUI/`WKWebView`/`WKScriptMessageHandler`/`AVFoundation`/`PHPicker`/`UIDocumentPickerViewController` host shell (ADR-0014/0015; compile-checked on `macos-15-intel`, unverified on device); optional Apple Vision second-opinion OCR OFF by default; zero third-party deps, zero ATS exceptions. |
+| `docs\adr\ADR-0014-native-mobile-ffi-shells.md` | 26 | ADR documenting `leaklens-ffi` and thin mobile shells (zero-JS transport superseded by ADR-0015). |
+| `docs\adr\ADR-0015-ui-layer-replacement.md` | ~65 | ADR adopting Path B audited local JS runtime and replacing full-page reloads. |
+| `docs\evidence\ui-audit.md` | ~60 | Stage 13 reality sweep confirming Stage 12 root causes and emulator status. |
+| `docs\evidence\e2e-sweep.md` | ~70 | Stage 13 honest emulator limitation record and manual API 29/34/notch sweep script. |
 | `.github\workflows\release.yml` | ~300 | SHA-pinned release workflow building Android APK/AAB, iOS IPA (signed when secrets exist, else debug-signed/unsigned), SBOM, checksums, air-gap/ELF/16 KB gates, and Beta pre-release. |
 | `docs\SIGNING.md` | ~110 | Windows PowerShell keystore & OpenSSL Apple CSR signing guide. |
 | `crates\leaklens-ffi\include\leaklens.h` | ~105 | C-ABI header matching `leaklens-ffi` exports. |

@@ -12,7 +12,7 @@ the **SQUINT** implementation in `crates/leaklens-app`, `assets/styles/squint.cs
 
 | Web skill convention | LeakLens Rust mapping |
 |---|---|
-| `motion/react` / JS animation | Zero JS app logic. Rust state machines (`Presence`, `EyeState`, `LensRingState`) emit `data-*` attributes animated purely by compositor-only CSS transitions/keyframes. |
+| `motion/react` / JS animation | Pure-Rust state machines (`Presence`, `EyeState`, `DialStateMachine`, `LensRingState`) define transitions; `assets/js/app.js` (359 lines, audited, ADR-0015 Path B) patches DOM attributes and drives 1:1 pointer gestures while CSS handles compositor-only transitions/keyframes. No `motion/react` or remote JS. |
 | Tailwind defaults | Explicit SQUINT tokens in `DESIGN.md` and `assets/styles/squint.css` as requested by the user's design specification. |
 | Radix / Base UI primitives | Semantic native HTML (`<button>`, `<nav role="radiogroup">`, `role="switch"`, skip link) rendered in Rust; no custom `<div>` click handlers. |
 
@@ -42,8 +42,8 @@ the **SQUINT** implementation in `crates/leaklens-app`, `assets/styles/squint.cs
 | WCAG AA contrast (`>= 4.5:1`) | Satisfied | Proven numerically by `theme::tests::every_pillar_and_theme_meets_wcag_aa` (incl. Night `#5C73FF` fix). |
 | Keyboard/button alternative for every gesture | Satisfied | Lens Ring uses `role="radiogroup"` with tappable labels; Triage Deck exposes explicit buttons for Seal / It's fine / Why flagged / Skip / Undo. |
 | Never block paste in inputs | Satisfied | No paste handlers or restrictions anywhere. |
-| Never use `useEffect` for render logic | N/A | Pure Rust renderer; no React or JS hooks. |
-| `motion/react` for JS animation | N/A | Zero JS app logic; pure CSS compositor motion. |
+| Never use `useEffect` for render logic | N/A | No React hooks; DOM updates run explicitly on state change in `assets/js/app.js` (`<= 400` lines, audited). |
+| `motion/react` for JS animation | N/A | Compositor CSS + minimal pointer transform updates in `assets/js/app.js`; no `motion/react`. |
 | `cn` class-logic helper | N/A | Rust formats static class strings directly. |
 | Remote font/CSS fetching | Forbidden (air-gap) | All 3 OFL fonts bundled locally under `assets/fonts/squint/`; CSP is `default-src 'none'`. |
 | End-of-UI-stage improve-ui audit | Satisfied | Recorded per stage in `docs/PROGRESS.md` and `docs/evidence/ui-audit-stage4.md`. |

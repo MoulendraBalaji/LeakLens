@@ -236,7 +236,40 @@
   `REPORT.md`.
 - Ran final `cargo xtask verify` (green) and `cargo xtask sbom`.
 
+## Stage 13 — UI Repair & UI-Layer Replacement (complete; Gate G1 still DEFERRED)
+- Reality sweep (`docs/evidence/ui-audit.md`) confirmed Stage 12 root causes
+  (zero-JS `app://` full-page reloads, hardcoded `reducedMotion = true`,
+  `ACTION_OPEN_DOCUMENT` gallery bug, `AlertDialog` auto-reading clipboard,
+  WebView force-dark/insets mismatch, `startActivityForResult`, `isMinifyEnabled=false`).
+- Chose **Path B** in `ADR-0015` (`docs/adr/ADR-0015-ui-layer-replacement.md`),
+  pairing the Rust engine/state machines with an audited **359-line** local JS
+  runtime (`assets/js/app.js`, strict CSP `default-src 'none'; script-src 'self'`,
+  zero network APIs, enforced `<= 400` lines by `cargo xtask verify`).
+- Rebuilt `MainActivity.kt` with Activity Result APIs, split **CAMERA**
+  (Camera2 Live Lens + settings redirect), **GALLERY** (`ACTION_PICK_IMAGES` /
+  `ACTION_PICK`), and **FILE** (`ACTION_OPEN_DOCUMENT` text/json/yaml/env/pem),
+  deliberate edge-to-edge `WindowInsetsCompat` forwarding (`--safe-*`/`--ime`),
+  disabled WebView force-dark, System theme/animation defaults, explicit-tap
+  clipboard only + sensitive 60s auto-clear copy, and R8 minify + resource shrink.
+- Added pure-Rust 10-hole **Rotary Dial** state machine (`crates/leaklens-app/src/dial.rs`,
+  4 unit tests; draggable edge-snapping 64px hub, 1:1 CW drag, pitch ticks,
+  80% commit threshold, CCW rubber-band, list/reduced-motion fallback),
+  in-page private **Editor** (Martian Mono, gutter, aligned highlights,
+  `Try sample` fake secrets, privacy attributes), **Triage swipe deck** + 5s UNDO,
+  in-page SHA-256 **Vault** registration sheet, and receipt zig-zag tear edge.
+- Updated `ios/LeakLens/LeakLensApp.swift` for Path B parity (`WKScriptMessageHandler`,
+  `PHPickerViewController`, `UIDocumentPickerViewController`, `AVFoundation`,
+  `UIAccessibility.isReduceMotionEnabled`, compile-checked on `macos-15-intel`).
+- Added `actions.toml` (35 actions mapped), extended `xtask/src/gates.rs`
+  (`js-runtime`, `actions`, CSS token/hex/radius/font lint, 8-pair WCAG AA contrast
+  check), updated `motion.toml` (25 entries), and regenerated filmstrips
+  (`iris-wipe`, `dial-open`, `triage-swipe`, `receipt-print`).
+- Documented local emulator limitation honestly (zero AVDs, missing `avdmanager.bat`,
+  no phone attached) and exact manual sweep checklist in `docs/evidence/e2e-sweep.md`.
+- Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/EXCEPTIONS.md`,
+  `docs/UI_SKILLS_COMPLIANCE.md`, `ADR-0013`, `ADR-0014`, and `REPORT.md` to
+  remove untrue `"zero JavaScript"` / `"pure-Rust UI"` claims.
+
 ## Next step
-- Complete Gate G1 closeout checklist in `REPORT.md` when a real phone and
-  fake-secret photo corpus are available; promote `beta` features to `stable`
-  and remove `legacy-ocrs` only after device measurements pass.
+- Complete Gate G1 closeout checklist in `REPORT.md` and manual API 29/34/notch
+  sweep (`docs/evidence/e2e-sweep.md`) on a physical phone.
