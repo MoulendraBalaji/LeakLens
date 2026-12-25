@@ -25,8 +25,8 @@ android {
         applicationId = "com.leaklens.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("LEAKLENS_VERSION_CODE") ?: "7").toInt()
-        versionName = System.getenv("LEAKLENS_VERSION_NAME") ?: "0.1.0-beta.7"
+        versionCode = (System.getenv("LEAKLENS_VERSION_CODE") ?: "8").toInt()
+        versionName = System.getenv("LEAKLENS_VERSION_NAME") ?: "0.1.0-beta.8"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")

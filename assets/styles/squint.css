@@ -918,6 +918,15 @@ a.brand-mark {
   background: var(--ink);
 }
 
+[data-theme="night"] .pip {
+  border-color: var(--bone);
+}
+
+[data-theme="night"] .pip-done {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
 /* Toggle mechanical snap */
 .toggle-btn {
   display: inline-flex;
@@ -1010,17 +1019,36 @@ a.brand-mark {
   }
 }
 
-/* Stage 13: Rotary Dial, In-Page Private Editor, Sheets, Toasts & Segmented Controls */
+/* Stage 13 Polish: Rotary Dial, Private Editor, High-Contrast Night Controls & Layout Alignment */
+.score-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+
 .score-row {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
 }
 
+.score-caption {
+  white-space: pre-line;
+  text-align: right;
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  opacity: 0.78;
+  padding-bottom: 10px;
+}
+
 .muted-note {
-  font-size: 12px;
-  opacity: 0.85;
+  font-size: 11.5px;
+  line-height: 1.45;
+  opacity: 0.82;
 }
 
 .btn-secondary,
@@ -1036,9 +1064,24 @@ a.brand-mark {
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
   transform: translateY(0);
   transition: transform var(--dur-tap) var(--ease-snap);
+}
+
+.btn-wide {
+  width: 100%;
+}
+
+.btn-primary {
+  white-space: nowrap;
+}
+
+[data-theme="night"] .btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
 }
 
 .btn-secondary {
@@ -1059,7 +1102,8 @@ a.brand-mark {
 
 .btn-chip {
   min-height: 36px;
-  padding: 6px 12px;
+  padding: 6px 14px;
+  flex-shrink: 0;
   border: 2px solid var(--ink);
   border-radius: var(--radius-pill);
   background: var(--mint);
@@ -1075,6 +1119,13 @@ a.brand-mark {
 .dial-hub:active,
 .dial-hole:active {
   transform: translateY(2px);
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
 }
 
 /* In-page private Editor */
@@ -1094,10 +1145,11 @@ a.brand-mark {
 }
 
 .editor-body {
+  position: relative;
   display: grid;
-  grid-template-columns: 36px 1fr;
-  min-height: 152px;
-  max-height: 260px;
+  grid-template-columns: 38px 1fr;
+  min-height: 156px;
+  max-height: 256px;
   overflow-y: auto;
   font-family: var(--font-mono);
   font-size: 13px;
@@ -1105,15 +1157,16 @@ a.brand-mark {
 }
 
 .editor-gutter {
-  padding: 10px 6px;
+  padding: 12px 6px;
   text-align: right;
   opacity: 0.55;
   border-right: 2px solid var(--ink);
+  min-height: 100%;
   user-select: none;
 }
 
 [data-theme="night"] .editor-gutter {
-  border-right-color: var(--bone);
+  border-right-color: var(--ink-700);
 }
 
 .editor-stack {
@@ -1124,8 +1177,8 @@ a.brand-mark {
 .editor-overlay,
 .editor-input {
   width: 100%;
-  min-height: 152px;
-  padding: 10px;
+  min-height: 156px;
+  padding: 12px;
   margin: 0;
   border: 0;
   font-family: var(--font-mono);
@@ -1163,16 +1216,23 @@ a.brand-mark {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 10px;
+  padding: 10px 12px;
   border-top: 2px solid var(--ink);
+}
+
+[data-theme="night"] .empty-row {
+  border-top-color: var(--ink-700);
+}
+
+.empty-copy {
   font-size: 11px;
+  opacity: 0.78;
 }
 
 .editor-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.25fr;
   gap: 8px;
   padding: 10px;
   border-top: 2px solid var(--ink);
@@ -1184,6 +1244,13 @@ a.brand-mark {
   border-top-color: var(--bone);
 }
 
+.editor-btn {
+  padding: 10px 8px;
+  min-width: 0;
+  width: 100%;
+  font-size: 12px;
+}
+
 /* Segmented control */
 .seg-row {
   display: grid;
@@ -1192,11 +1259,22 @@ a.brand-mark {
   background: var(--bone);
 }
 
+[data-theme="night"] .seg-row {
+  border-color: var(--bone);
+  background: var(--ink-700);
+}
+
 .seg-btn {
   border: 0;
   border-right: 2px solid var(--ink);
   background: var(--bone);
   color: var(--ink);
+}
+
+[data-theme="night"] .seg-btn {
+  background: var(--ink-700);
+  color: var(--bone);
+  border-right-color: var(--bone);
 }
 
 .seg-btn:last-child {
@@ -1208,49 +1286,133 @@ a.brand-mark {
   color: var(--bone);
 }
 
-/* Floating 64px Rotary Dial Hub & 300px 10-hole Disc */
+[data-theme="night"] .seg-btn.is-on {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.toggle-label {
+  font-size: 12px;
+  text-align: left;
+}
+
+/* Triage & Receipt alignment */
+.card-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.card-body {
+  font-size: 15px;
+}
+
+.seal-bar-stamp {
+  width: 72%;
+}
+
+.receipt {
+  border-bottom: 0;
+}
+
+.receipt-head {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+
+.receipt-note {
+  margin-top: 8px;
+  opacity: 0.8;
+}
+
+.prove-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prove-row {
+  font-size: 12px;
+  overflow-wrap: break-word;
+}
+
+/* Floating 62px Rotary Dial Hub & 336px solid-pillar 10-hole Disc */
 .dial-hub {
   position: fixed;
-  bottom: calc(16px + var(--safe-bottom) + var(--ime));
-  width: 64px;
-  height: 64px;
+  bottom: calc(20px + var(--safe-bottom) + var(--ime));
+  width: 62px;
+  height: 62px;
   padding: 0;
   border-radius: var(--radius-circle);
   border: 3px solid var(--ink);
-  background: var(--bone);
+  background: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: var(--z-sheet);
+  transition: transform var(--dur-snap) var(--spring-stamp);
 }
 
-.dial-right { right: calc(16px + var(--safe-right)); }
-.dial-left { left: calc(16px + var(--safe-left)); }
+.dial-hub .squint-eye.eye-compact {
+  width: 48px;
+  height: 48px;
+  border-width: 2px;
+  border-color: var(--ink);
+  background: var(--bone);
+}
+
+.dial-hub .eye-pupil-bar {
+  background: var(--ink);
+}
+
+.dial-hub .eye-lid-top,
+.dial-hub .eye-lid-bottom,
+.dial-center .eye-lid-top,
+.dial-center .eye-lid-bottom {
+  display: none;
+}
+
+.dial-hub.is-holding {
+  transform: scale(0.88);
+}
+
+.dial-right { right: calc(18px + var(--safe-right)); }
+.dial-left { left: calc(18px + var(--safe-left)); }
 
 .dial-scrim {
   position: fixed;
   inset: 0;
   background: var(--night);
-  opacity: 0.96;
+  opacity: 1;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 12px;
   z-index: var(--z-ring);
+}
+
+.dial-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
 }
 
 .dial-stage {
   position: relative;
-  width: 300px;
-  height: 300px;
+  width: 336px;
+  height: 336px;
+  max-width: calc(100vw - 24px);
 }
 
 .dial-disc {
   position: relative;
-  width: 300px;
-  height: 300px;
+  width: 336px;
+  height: 336px;
   border-radius: var(--radius-circle);
-  background: var(--field);
-  border: 4px solid var(--bone);
+  background: var(--accent);
+  border: 3px solid var(--ink);
   transform: rotate(0deg);
   transition: transform var(--dur-base) var(--ease-out);
 }
@@ -1262,11 +1424,23 @@ a.brand-mark {
   transform: translate(-50%, -50%);
 }
 
+.dial-center .squint-eye.eye-compact {
+  width: 78px;
+  height: 78px;
+  border-width: 4px;
+  border-color: var(--ink);
+  background: var(--bone);
+}
+
+.dial-center .eye-pupil-bar {
+  background: var(--ink);
+}
+
 .dial-hole {
   position: absolute;
-  width: 48px;
-  height: 48px;
-  padding: 0;
+  width: 54px;
+  height: 54px;
+  padding: 2px;
   border-radius: var(--radius-circle);
   border: 2px solid var(--ink);
   background: var(--bone);
@@ -1275,34 +1449,53 @@ a.brand-mark {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+  overflow: hidden;
 }
 
 .hole-d {
   font-family: var(--font-num);
-  font-size: 16px;
-  line-height: 1;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 0.95;
 }
 
 .hole-l {
-  font-size: 6px;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 700;
   line-height: 1;
-  margin-top: 2px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .dial-stop {
   position: absolute;
-  width: 28px;
-  height: 12px;
-  right: 26px;
-  bottom: 34px;
-  background: var(--bone);
-  border: 2px solid var(--ink);
-  transform: rotate(45deg);
+  width: 22px;
+  height: 10px;
+  right: 36px;
+  bottom: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  border: 2px solid var(--bone);
+  transform: rotate(42deg);
   pointer-events: none;
 }
 
+.dial-caption {
+  padding: 8px 14px;
+  border: 2px solid var(--bone);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--bone);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
 .dial-list {
-  width: min(320px, 90vw);
+  width: min(336px, 92vw);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1315,6 +1508,7 @@ a.brand-mark {
   border: 2px solid var(--bone);
   background: var(--ink-700);
   color: var(--bone);
+  white-space: normal;
 }
 
 /* Sheet & Toast with UNDO */
@@ -1322,28 +1516,37 @@ a.brand-mark {
   position: fixed;
   inset: 0;
   background: var(--night);
-  opacity: 0.96;
+  opacity: 1;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 16px;
+  padding: 16px 16px calc(16px + var(--safe-bottom));
   z-index: var(--z-boot);
+}
+
+.sheet-title {
+  margin-bottom: 8px;
 }
 
 .toast-bar {
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: calc(92px + var(--safe-bottom) + var(--ime));
+  bottom: calc(96px + var(--safe-bottom) + var(--ime));
   background: var(--ink);
   color: var(--bone);
   border: 2px solid var(--bone);
-  padding: 12px 16px;
+  border-radius: var(--radius-square);
+  padding: 12px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   z-index: var(--z-toast);
+}
+
+.toast-msg {
+  font-size: 12px;
 }
 
 .vault-input {

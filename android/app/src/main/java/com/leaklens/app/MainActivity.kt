@@ -144,6 +144,11 @@ class MainActivity : ComponentActivity() {
     private var lastScore = 0
     private var lastFindingsCount = 0
     private var currentPillar = "measure"
+    private var safeTopDp = 28f
+    private var safeRightDp = 0f
+    private var safeBottomDp = 24f
+    private var safeLeftDp = 0f
+    private var imeBottomDp = 0f
 
     // --- Activity Result APIs (zero startActivityForResult) ---
 
@@ -342,6 +347,12 @@ class MainActivity : ComponentActivity() {
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): Boolean = request?.url?.host != VIRTUAL_HOST
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    pushInsetsToWebView()
+                    ViewCompat.requestApplyInsets(view ?: return)
+                }
             }
         }
         webView = view
@@ -354,19 +365,15 @@ class MainActivity : ComponentActivity() {
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val density = resources.displayMetrics.density
-            val top = (bars.top / density)
-            val right = (bars.right / density)
-            val bottom = (bars.bottom / density)
-            val left = (bars.left / density)
-            val imeDp = (ime.bottom / density)
-            runOnUiThread {
-                webView?.evaluateJavascript(
-                    "window.LeakLens && window.LeakLens.applyInsets($top,$right,$bottom,$left,$imeDp);",
-                    null,
-                )
-            }
+            safeTopDp = (bars.top / density)
+            safeRightDp = (bars.right / density)
+            safeBottomDp = (bars.bottom / density)
+            safeLeftDp = (bars.left / density)
+            imeBottomDp = (ime.bottom / density)
+            pushInsetsToWebView()
             insets
         }
+        ViewCompat.requestApplyInsets(view)
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -490,12 +497,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun pushInsetsToWebView() {
+        val js = "window.__LL_INSETS=[$safeTopDp,$safeRightDp,$safeBottomDp,$safeLeftDp,$imeBottomDp];" +
+            "window.LeakLens && window.LeakLens.applyInsets($safeTopDp,$safeRightDp,$safeBottomDp,$safeLeftDp,$imeBottomDp);"
+        mainHandler.post { webView?.evaluateJavascript(js, null) }
+    }
+
     private fun buildBootstrapHtml(): String {
         val theme = resolvedTheme()
         val rm = effectiveReducedMotion()
         val bg = if (theme == "night") "#0E0E0D" else "#FF4B1F"
         return """<!doctype html>
-<html lang="en" style="color-scheme:${if (theme == "night") "dark" else "light"};background:$bg">
+<html lang="en" style="color-scheme:${if (theme == "night") "dark" else "light"};background:$bg;--safe-top:${safeTopDp}px;--safe-right:${safeRightDp}px;--safe-bottom:${safeBottomDp}px;--safe-left:${safeLeftDp}px;--ime:${imeBottomDp}px">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
