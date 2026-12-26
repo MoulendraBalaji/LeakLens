@@ -3,3 +3,6 @@ assets/fonts/** binary
 *.png binary
 *.onnx binary
 *.ttf binary
+docs/** linguist-documentation
+assets/brand/** linguist-vendored
+assets/models/** linguist-vendored
