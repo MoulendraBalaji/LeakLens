@@ -20,7 +20,7 @@ leaklens-core = { path = "../crates/leaklens-core" }
 leaklens-ocr = { path = "../crates/leaklens-ocr" }
 ab_glyph = "0.2.33"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
-resvg = { version = "0.50", default-features = false, features = ["text", "system-fonts"] }
+resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts"] }
 serde = { version = "1.0", features = ["derive"] }
 sha2 = "0.10"
 toml = "1.2"
