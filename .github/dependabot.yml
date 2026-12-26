@@ -4,6 +4,19 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      cargo-patch-minor:
+        update-types: ["minor", "patch"]
+    ignore:
+      # RustCrypto crates require coordinated digest/crypto-common/aead upgrades.
+      - dependency-name: "sha2"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "hmac"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "hkdf"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "chacha20poly1305"
+        update-types: ["version-update:semver-minor"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
