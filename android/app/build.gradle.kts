@@ -25,17 +25,29 @@ android {
         applicationId = "com.leaklens.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("LEAKLENS_VERSION_CODE") ?: "9").toInt()
-        versionName = System.getenv("LEAKLENS_VERSION_NAME") ?: "0.1.0-beta.9"
-
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-        }
+        versionCode = (System.getenv("LEAKLENS_VERSION_CODE") ?: "10").toInt()
+        versionName = System.getenv("LEAKLENS_VERSION_NAME") ?: "0.1.0-beta.10"
 
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=none")
             }
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Keep uncompressed for Android 15+ 16 KB page alignment & direct mmap (lower RAM).
+            useLegacyPackaging = false
         }
     }
 

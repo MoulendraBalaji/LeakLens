@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
     ): ByteArray
 
     private var webView: WebView? = null
+    private var rootContainer: android.widget.FrameLayout? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var clipClearRunnable: Runnable? = null
 
@@ -144,11 +145,6 @@ class MainActivity : ComponentActivity() {
     private var lastScore = 0
     private var lastFindingsCount = 0
     private var currentPillar = "measure"
-    private var safeTopDp = 28f
-    private var safeRightDp = 0f
-    private var safeBottomDp = 24f
-    private var safeLeftDp = 0f
-    private var imeBottomDp = 0f
 
     // --- Activity Result APIs (zero startActivityForResult) ---
 
@@ -313,10 +309,23 @@ class MainActivity : ComponentActivity() {
         actionsAsList = prefs.getBoolean("actions_as_list", false)
         dialEdge = prefs.getString("dial_edge", "right") ?: "right"
 
-        // Deliberate edge-to-edge layout + matching background before first paint (no flash).
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Native FrameLayout enforces real OS system-bar, cutout, and IME padding directly
+        // (same reliability as beta.6, zero race condition with WebView/JS), while its background
+        // paints the active pillar/theme color seamlessly behind the status and nav bars.
         val initialBg = resolveFieldColor(currentPillar)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.decorView.setBackgroundColor(initialBg)
+
+        val container = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(initialBg)
+            layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            fitsSystemWindows = false
+            // Immediate pre-inset status-bar fallback so frame 0 is never clipped under the notch.
+            val fallbackTop = getResourceDimenPx("status_bar_height")
+            val fallbackBottom = getResourceDimenPx("navigation_bar_height")
+            setPadding(0, fallbackTop, 0, fallbackBottom)
+        }
+        rootContainer = container
 
         val view = WebView(this).apply {
             setBackgroundColor(initialBg)
@@ -350,30 +359,27 @@ class MainActivity : ComponentActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    pushInsetsToWebView()
-                    ViewCompat.requestApplyInsets(view ?: return)
+                    pushZeroCssInsets()
+                    rootContainer?.let { ViewCompat.requestApplyInsets(it) }
                 }
             }
         }
         webView = view
-        view.layoutParams = android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-        setContentView(view)
+        container.addView(view, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        setContentView(container)
 
-        ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val density = resources.displayMetrics.density
-            safeTopDp = (bars.top / density)
-            safeRightDp = (bars.right / density)
-            safeBottomDp = (bars.bottom / density)
-            safeLeftDp = (bars.left / density)
-            imeBottomDp = (ime.bottom / density)
-            pushInsetsToWebView()
+            val topPx = if (bars.top > 0) bars.top else getResourceDimenPx("status_bar_height")
+            val bottomPx = maxOf(bars.bottom, ime.bottom)
+            v.setPadding(bars.left, topPx, bars.right, bottomPx)
+            pushZeroCssInsets()
             insets
         }
-        ViewCompat.requestApplyInsets(view)
+        ViewCompat.requestApplyInsets(container)
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -414,13 +420,18 @@ class MainActivity : ComponentActivity() {
         if (intent.type?.startsWith("text/") != true) return
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val scanJson = nativeScanText(shared.encodeToByteArray()).decodeToString()
+        val rawScan = try {
+            JSONObject(scanJson)
+        } catch (_: Throwable) {
+            JSONObject()
+        }
         emitEvent(
             "nativeResult",
             JSONObject()
                 .put("kind", "share")
                 .put("status", "Picked")
                 .put("text", shared.take(MAX_SCAN_BYTES))
-                .put("scan", JSONObject(scanJson)),
+                .put("scan", rawScan),
         )
     }
 
@@ -457,11 +468,17 @@ class MainActivity : ComponentActivity() {
         return Color.parseColor(hex)
     }
 
+    private fun getResourceDimenPx(name: String): Int {
+        val id = resources.getIdentifier(name, "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
     private fun applySystemBarAppearance(pillar: String) {
         currentPillar = pillar
         val color = resolveFieldColor(pillar)
         val lightBars = resolvedTheme() != "night" && pillar != "seal"
         window.decorView.setBackgroundColor(color)
+        rootContainer?.setBackgroundColor(color)
         webView?.setBackgroundColor(color)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = lightBars
@@ -497,9 +514,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun pushInsetsToWebView() {
-        val js = "window.__LL_INSETS=[$safeTopDp,$safeRightDp,$safeBottomDp,$safeLeftDp,$imeBottomDp];" +
-            "window.LeakLens && window.LeakLens.applyInsets($safeTopDp,$safeRightDp,$safeBottomDp,$safeLeftDp,$imeBottomDp);"
+    private fun pushZeroCssInsets() {
+        // Insets are enforced natively on rootContainer so CSS never double-pads.
+        val js = "window.__LL_INSETS=[0,0,0,0,0];" +
+            "window.LeakLens && window.LeakLens.applyInsets(0,0,0,0,0);"
         mainHandler.post { webView?.evaluateJavascript(js, null) }
     }
 
@@ -508,7 +526,7 @@ class MainActivity : ComponentActivity() {
         val rm = effectiveReducedMotion()
         val bg = if (theme == "night") "#0E0E0D" else "#FF4B1F"
         return """<!doctype html>
-<html lang="en" style="color-scheme:${if (theme == "night") "dark" else "light"};background:$bg;--safe-top:${safeTopDp}px;--safe-right:${safeRightDp}px;--safe-bottom:${safeBottomDp}px;--safe-left:${safeLeftDp}px;--ime:${imeBottomDp}px">
+<html lang="en" style="color-scheme:${if (theme == "night") "dark" else "light"};background:$bg;--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px;--ime:0px">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -648,7 +666,7 @@ class MainActivity : ComponentActivity() {
                 .put("dialEdge", dialEdge)
                 .put("hasCamera", packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
                 .put("vaultEntries", prefs.getString("vault_entries", "") ?: "")
-                .put("version", JSONObject(nativeVersion().decodeToString()))
+                .put("version", try { JSONObject(nativeVersion().decodeToString()) } catch (_: Throwable) { JSONObject() })
                 .toString()
         }
 
@@ -765,7 +783,11 @@ class MainActivity : ComponentActivity() {
                         arrayOf("text/*", "application/json", "application/x-yaml", "text/yaml", "application/x-pem-file"),
                     )
                 }
-                fileLauncher.launch(intent)
+                try {
+                    fileLauncher.launch(intent)
+                } catch (t: Throwable) {
+                    emitEvent("nativeResult", JSONObject().put("kind", "file").put("status", "Failed").put("reason", t.javaClass.simpleName))
+                }
             }
         }
 
@@ -841,7 +863,11 @@ class MainActivity : ComponentActivity() {
                     putExtra(Intent.EXTRA_SUBJECT, title)
                     putExtra(Intent.EXTRA_TEXT, body)
                 }
-                startActivity(Intent.createChooser(intent, title))
+                try {
+                    startActivity(Intent.createChooser(intent, title))
+                } catch (t: Throwable) {
+                    emitEvent("nativeResult", JSONObject().put("kind", "share").put("status", "Failed").put("reason", t.javaClass.simpleName))
+                }
             }
         }
 

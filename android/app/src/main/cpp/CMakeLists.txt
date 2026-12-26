@@ -9,5 +9,5 @@ set_target_properties(leaklens_ffi PROPERTIES IMPORTED_LOCATION "${PREBUILT_A}")
 
 add_library(leaklens_jni SHARED leaklens_jni.c)
 target_include_directories(leaklens_jni PRIVATE "${LEAKLENS_FFI_ROOT}/include")
-target_link_options(leaklens_jni PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections" "-Wl,-soname,libleaklens_jni.so")
+target_link_options(leaklens_jni PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections" "-Wl,--strip-all" "-Wl,-soname,libleaklens_jni.so")
 target_link_libraries(leaklens_jni PRIVATE leaklens_ffi dl m log)

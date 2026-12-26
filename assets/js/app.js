@@ -25,7 +25,7 @@
     localSound: false, piiPack: false, maskedHistory: false, secondOpinionOcr: false,
     actionsAsList: false, dialEdge: "right", hasCamera: true, vaultEntries: "",
     editorText: "", lastScan: { score: 0, band: "clear", findings: [], rects: [] },
-    triageItems: [], triageIndex: 0, dialOpen: false, lastFocus: null,
+    triageItems: [], triageIndex: 0, dialOpen: false, lastFocus: null, deviceCheckRan: false,
     proveInfo: { airplaneOn: false, permissions: [], sbomCount: 177, gateG1: "DEFERRED - unmeasured on device" },
     scanTimer: null, toastTimer: null, holdTimer: null,
   };
@@ -257,8 +257,8 @@
       h("section", { class: "read-band" }, [top("PROVE", "G1 DEFERRED"), h("h1", { class: "headline-hero", text: S.proveInfo.airplaneOn ? "Airplane mode on." : "Flip airplane mode." }), h("div", { class: "panel prove-panel" }, [h("p", { class: "mono prove-row", text: "GATE G1: " + S.proveInfo.gateG1 }), h("p", { class: "mono prove-row", text: "SBOM CRATES: " + S.proveInfo.sbomCount }), h("p", { class: "mono prove-row", text: "PERMISSIONS: " + ((S.proveInfo.permissions || []).join(", ") || "none") })])]),
       h("section", { class: "control-band" }, [
         h("div", { class: "pill-row" }, [
-          h("button", { type: "button", class: "btn-primary", "data-action": "device-check", text: "Run Device Check", onclick: () => { const rep = B && B.runDeviceCheck ? B.runDeviceCheck() : "Device Check requires native app."; sheet("Device Check (counts only)", rep, "Share .txt", () => B && B.shareText("LeakLens Device Check", rep)); } }),
-          h("button", { type: "button", class: "btn-secondary", "data-action": "device-check-save", text: "Save .txt", onclick: () => { if (B && B.saveDeviceCheckReport) { B.saveDeviceCheckReport(); toast("Choose save location."); } else toast("Run Device Check on device."); } }),
+          h("button", { type: "button", class: "btn-primary", "data-action": "device-check", text: "Run Device Check", onclick: () => { const rep = B && B.runDeviceCheck ? B.runDeviceCheck() : "Device Check requires native app."; S.deviceCheckRan = !!(B && B.runDeviceCheck); sheet("Device Check (counts only)", rep, "Share .txt", () => B && B.shareText("LeakLens Device Check", rep)); } }),
+          h("button", { type: "button", class: "btn-secondary", "data-action": "device-check-save", text: "Save .txt", onclick: () => { if (!S.deviceCheckRan) return toast("Run Device Check first."); B && B.saveDeviceCheckReport && B.saveDeviceCheckReport(); toast("Choose save location."); } }),
         ]),
       ]),
     ],

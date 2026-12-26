@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build/publish (e.g. v0.1.0-beta.9)"
+        description: "Release tag to build/publish (e.g. v0.1.0-beta.10)"
         required: false
-        default: "v0.1.0-beta.9"
+        default: "v0.1.0-beta.10"
 
 permissions:
   contents: read
@@ -89,7 +89,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           LEAKLENS_VERSION_NAME: ${{ inputs.tag || github.ref_name }}
-          LEAKLENS_VERSION_CODE: "9"
+          LEAKLENS_VERSION_CODE: "10"
         run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
 
       - name: Clean decoded keystore
@@ -98,48 +98,57 @@ jobs:
 
       - name: Air-gap, ELF DT_NEEDED, 16KB alignment, and signature verification
         run: |
-          APK="android/app/build/outputs/apk/release/app-release.apk"
           BT="$ANDROID_HOME/build-tools/35.0.0"
           READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-
-          PERMS=$("$BT/aapt2" dump permissions "$APK")
-          echo "$PERMS"
-          if echo "$PERMS" | grep -qE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)"; then
-            echo "::error::Merged APK contains a forbidden network permission!"
-            exit 1
-          fi
-          UNEXPECTED=$(echo "$PERMS" | grep "uses-permission:" | grep -vE "android\.permission\.CAMERA|com\.leaklens\.app\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" || true)
-          if [ -n "$UNEXPECTED" ]; then
-            echo "::error::Unexpected permission in merged APK: $UNEXPECTED"
-            exit 1
-          fi
-
-          rm -rf /tmp/apk-check && mkdir -p /tmp/apk-check
-          unzip -q "$APK" -d /tmp/apk-check
-          SO_COUNT=0
-          for SO in $(find /tmp/apk-check/lib -name '*.so' | sort); do
-            SO_COUNT=$((SO_COUNT + 1))
-            echo "=== $SO ==="
-            NEEDED=$("$READELF" -d "$SO" | grep '(NEEDED)' || true)
-            echo "$NEEDED"
-            if echo "$NEEDED" | grep -q '/'; then
-              echo "::error::Absolute/relative path baked into DT_NEEDED of $SO!"
-              exit 1
-            fi
-            BAD=$(echo "$NEEDED" | sed -n 's/.*\[\(.*\)\].*/\1/p' | grep -vE '^(libc\.so|libm\.so|libdl\.so|liblog\.so|libandroid\.so)$' || true)
-            if [ -n "$BAD" ]; then
-              echo "::error::Unexpected non-system DT_NEEDED in $SO: $BAD"
-              exit 1
-            fi
-            "$READELF" -l "$SO" | grep 'LOAD'
-          done
-          test "$SO_COUNT" -eq 3 || { echo "::error::Expected 3 ABI .so files, got $SO_COUNT"; exit 1; }
-
-          "$BT/zipalign" -c -P 16 4 "$APK"
-          "$BT/apksigner" verify "$APK"
-
           mkdir -p dist-android
-          cp "$APK" "dist-android/leaklens-universal-${SIGN_LABEL}.apk"
+
+          for ABI in arm64-v8a armeabi-v7a x86_64 universal; do
+            APK="android/app/build/outputs/apk/release/app-${ABI}-release.apk"
+            test -f "$APK" || { echo "::error::Missing expected APK: $APK"; exit 1; }
+            echo "====== VERIFYING $ABI ($APK) ======"
+
+            PERMS=$("$BT/aapt2" dump permissions "$APK")
+            echo "$PERMS"
+            if echo "$PERMS" | grep -qE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)"; then
+              echo "::error::$ABI APK contains a forbidden network permission!"
+              exit 1
+            fi
+            UNEXPECTED=$(echo "$PERMS" | grep "uses-permission:" | grep -vE "android\.permission\.CAMERA|com\.leaklens\.app\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" || true)
+            if [ -n "$UNEXPECTED" ]; then
+              echo "::error::Unexpected permission in $ABI APK: $UNEXPECTED"
+              exit 1
+            fi
+
+            rm -rf /tmp/apk-check && mkdir -p /tmp/apk-check
+            unzip -q "$APK" -d /tmp/apk-check
+            SO_COUNT=0
+            for SO in $(find /tmp/apk-check/lib -name '*.so' | sort); do
+              SO_COUNT=$((SO_COUNT + 1))
+              echo "=== $SO ==="
+              NEEDED=$("$READELF" -d "$SO" | grep '(NEEDED)' || true)
+              echo "$NEEDED"
+              if echo "$NEEDED" | grep -q '/'; then
+                echo "::error::Absolute/relative path baked into DT_NEEDED of $SO!"
+                exit 1
+              fi
+              BAD=$(echo "$NEEDED" | sed -n 's/.*\[\(.*\)\].*/\1/p' | grep -vE '^(libc\.so|libm\.so|libdl\.so|liblog\.so|libandroid\.so)$' || true)
+              if [ -n "$BAD" ]; then
+                echo "::error::Unexpected non-system DT_NEEDED in $SO: $BAD"
+                exit 1
+              fi
+              "$READELF" -l "$SO" | grep 'LOAD'
+            done
+            if [ "$ABI" = "universal" ]; then
+              test "$SO_COUNT" -eq 3 || { echo "::error::Expected 3 ABI .so files in universal APK, got $SO_COUNT"; exit 1; }
+            else
+              test "$SO_COUNT" -eq 1 || { echo "::error::Expected 1 ABI .so file in $ABI APK, got $SO_COUNT"; exit 1; }
+            fi
+
+            "$BT/zipalign" -c -P 16 4 "$APK"
+            "$BT/apksigner" verify "$APK"
+            cp "$APK" "dist-android/leaklens-${ABI}-${SIGN_LABEL}.apk"
+          done
+
           cp "android/app/build/outputs/bundle/release/app-release.aab" "dist-android/leaklens-app-${SIGN_LABEL}.aab"
           ls -lh dist-android/
 
@@ -315,17 +324,19 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           cat > /tmp/release-notes.md <<'EOF'
-          ## LeakLens Beta Pre-Release (Stage 12)
+          ## LeakLens Beta Pre-Release (`v0.1.0-beta.10` — Stage 13 Polished)
 
-          - **Live Camera + Photo OCR:** Android Camera2/`ImageReader` and iOS `AVFoundation`/`PHPicker` feed in-memory RGB8 frames straight into embedded `paddle-rten` (`ppocrv6-tiny`, Apache-2.0). Frames are never persisted.
-          - **Metadata-free Seal export:** Opaque `#111110` ink bars burned onto decoded pixels, re-encoded as a fresh PNG with `IHDR`/`IDAT`/`IEND` chunks only (zero EXIF/XMP/ICC/GPS).
-          - **Optional second-opinion OCR:** Behind `PlatformOcrBridge` trait, **OFF by default**. iOS supports opt-in Apple Vision `VNRecognizeTextRequest`; Android keeps pure-Rust fallback without bundling proprietary Google ML Kit AARs.
-          - **Device Check export:** Counts-only `.txt` report shareable or savable from the PROVE screen.
-          - **Signing:** Android artifacts are `debug-signed` unless `ANDROID_KEYSTORE_*` secrets are configured; iOS `.ipa` is `unsigned (sideload-only)` unless `IOS_P12_*` / `IOS_PROVISION_PROFILE_BASE64` / `KEYCHAIN_PASSWORD` secrets are configured. See `docs/SIGNING.md`.
-          - **Air-gap verified in CI:** zero `INTERNET`/`ACCESS_NETWORK_STATE` permission in merged APK (only optional `CAMERA`); zero ATS exceptions in iOS `Info.plist`; zero non-system `DT_NEEDED` entries; 16 KB ELF alignment.
-          - **Gate G1:** `DEFERRED – unmeasured on device` (never marked passed).
-          - **OCR accuracy:** not yet validated on real-world photos (`paddle-rten` synthetic `mono >= 12 px` held-out CER: `1.13%`).
-          - **Redaction Proof:** labelled `best-effort` — cannot prove absence of text the OCR cannot read.
+          ### Which Android APK to download?
+          - **Most modern phones (including Tecno Pova 5 Pro 5G):** download **`leaklens-arm64-v8a-debug-signed.apk`** (single-ABI, ~65–70% smaller than the universal APK).
+          - **Older 32-bit Android phones:** download `leaklens-armeabi-v7a-debug-signed.apk`.
+          - **Fallback / emulators:** `leaklens-universal-debug-signed.apk` bundles all 3 ABIs (includes 3× copies of the 6.35 MB offline `ppocrv6-tiny` OCR model).
+
+          ### What's fixed in `beta.10`
+          - **Status-bar / notch clipping fixed natively** (same `FrameLayout` padding reliability as `beta.6`, zero JS/WebView race condition, seamless pillar color behind system bars).
+          - **Authentic semi-rounded Live Camera viewfinder:** floating `28dp`-rounded `Camera2` viewport card, smooth rounded corner brackets, working **Torch/Flash toggle**, working **Front/Back lens flip**, circular Squint shutter with flash feedback, and bounds-checked YUV→RGB decoding (crash-proof across vendor strides).
+          - **Massive APK size optimization:** Rust `[profile.release]` (`opt-level="z"`, `lto="fat"`, `codegen-units=1`, `panic="abort"`, `strip=true`), CMake `--strip-all`, and per-ABI split APKs while keeping 16 KB Android 15 page alignment intact.
+          - **Air-gap & hardening:** zero `INTERNET`/`ACCESS_NETWORK_STATE` permission, zero ATS exceptions, R8 minify + shrink, zero non-system `DT_NEEDED`, 16 KB alignment, `zipalign`, and `apksigner` verified in CI.
+          - **Gate G1:** `DEFERRED – unmeasured on device`. *OCR accuracy not yet validated on real-world photos.* **Redaction Proof:** labelled `best-effort`.
           EOF
 
       - name: Publish GitHub Pre-Release

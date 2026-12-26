@@ -6,7 +6,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageFormat
 import android.graphics.Matrix
+import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.SurfaceTexture
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -14,6 +17,7 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
 import android.media.Image
 import android.media.ImageReader
 import android.os.Build
@@ -30,6 +34,7 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -43,12 +48,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
 /**
- * Full-bleed SQUINT Live Lens viewfinder (`Camera2` + `ImageReader` in-memory only).
+ * Authentic, semi-rounded SQUINT Live Lens viewfinder (`Camera2` + `ImageReader`, in-memory only).
  *
- * - Aspect-fill transform keeps preview undistorted on tall displays.
- * - Zero heavy dark boxes or stock grey buttons: minimal floating pills,
- *   Flare-orange corner brackets, circular Squint shutter, and real WindowInsets.
- * - Zero frames persisted to disk; zero third-party camera deps; zero network.
+ * - Floating `28dp` rounded live viewport card inside a dark bezel (no harsh boxy edges).
+ * - Smooth rounded corner guide brackets (`Cap.ROUND` arcs).
+ * - Bottom floating rounded pill dock with working Torch toggle, circular Squint shutter
+ *   (with white flash feedback + haptic thud), and Front/Back lens flip.
+ * - Bounds-checked YUV->RGB conversion (prevents crashes across MediaTek/Qualcomm/Tecno strides).
+ * - Zero frames written to disk, zero third-party camera deps, zero network permissions.
  */
 class LiveCameraActivity : ComponentActivity() {
     companion object {
@@ -72,11 +79,18 @@ class LiveCameraActivity : ComponentActivity() {
     private lateinit var textureView: TextureView
     private lateinit var scoreView: TextView
     private lateinit var metaView: TextView
-    private lateinit var densityBadge: TextView
+    private lateinit var statusPill: TextView
+    private lateinit var torchBtn: TextView
+    private lateinit var flipBtn: TextView
+    private lateinit var flashOverlay: View
+    private lateinit var errorCard: LinearLayout
+    private lateinit var errorText: TextView
+
     private var bgThread: HandlerThread? = null
     private var bgHandler: Handler? = null
     private var cameraDevice: CameraDevice? = null
     private var session: CameraCaptureSession? = null
+    private var previewBuilder: CaptureRequest.Builder? = null
     private var imageReader: ImageReader? = null
 
     private val ocrBusy = AtomicBoolean(false)
@@ -85,6 +99,10 @@ class LiveCameraActivity : ComponentActivity() {
     private var lastFrameNs = 0L
     private var previewWidth = 640
     private var previewHeight = 480
+    private var lensFacing = CameraCharacteristics.LENS_FACING_BACK
+    private var torchOn = false
+    private var hasFlash = false
+    private var sensorOrientation = 90
     @Volatile private var latestRgb: ByteArray? = null
     @Volatile private var latestW = 0
     @Volatile private var latestH = 0
@@ -92,15 +110,15 @@ class LiveCameraActivity : ComponentActivity() {
     private fun dp(v: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).toInt()
 
-    private fun pillBg(fillHex: String, strokeHex: String, strokeDp: Float = 2f): GradientDrawable =
+    private fun roundedBg(fillHex: String, strokeHex: String, radiusDp: Float, strokeDp: Float = 1.5f): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(999f).toFloat()
+            cornerRadius = dp(radiusDp).toFloat()
             setColor(Color.parseColor(fillHex))
             setStroke(dp(strokeDp), Color.parseColor(strokeHex))
         }
 
-    private fun circleBg(fillHex: String, strokeHex: String, strokeDp: Float = 3f): GradientDrawable =
+    private fun circleBg(fillHex: String, strokeHex: String, strokeDp: Float = 2f): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.parseColor(fillHex))
@@ -116,46 +134,42 @@ class LiveCameraActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = false
         }
 
+        val viewportRadius = dp(28f).toFloat()
         textureView = TextureView(this)
-        val brackets = ViewfinderBracketsView(this)
+        val brackets = RoundedBracketsView(this)
+        flashOverlay = View(this).apply {
+            setBackgroundColor(Color.parseColor("#F2EEE6"))
+            alpha = 0f
+            isClickable = false
+        }
 
         scoreView = TextView(this).apply {
             text = "00"
-            setTextColor(Color.parseColor("#111110"))
+            setTextColor(Color.parseColor("#F2EEE6"))
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            textSize = 20f
-            background = pillBg("#FF4B1F", "#111110", 2f)
-            setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
+            textSize = 18f
+            background = roundedBg("#CC141413", "#55F2EEE6", 999f, 1.5f)
+            setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
             gravity = Gravity.CENTER
         }
 
         metaView = TextView(this).apply {
-            text = "LIVE · IN-MEMORY ONLY"
+            text = "LIVE · IN-MEMORY"
             setTextColor(Color.parseColor("#F2EEE6"))
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textSize = 11f
             letterSpacing = 0.04f
-            background = pillBg("#B30E0E0D", "#F2EEE6", 1.5f)
+            background = roundedBg("#CC141413", "#44F2EEE6", 999f, 1.5f)
             setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
-        }
-
-        densityBadge = TextView(this).apply {
-            text = "BEST-EFFORT OCR"
-            setTextColor(Color.parseColor("#F2EEE6"))
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            textSize = 10f
-            letterSpacing = 0.05f
-            background = pillBg("#B30E0E0D", "#55F2EEE6", 1f)
-            setPadding(dp(12f), dp(5f), dp(12f), dp(5f))
         }
 
         val closeBtn = TextView(this).apply {
             text = "✕"
             setTextColor(Color.parseColor("#F2EEE6"))
-            textSize = 18f
+            textSize = 17f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             gravity = Gravity.CENTER
-            background = circleBg("#B30E0E0D", "#F2EEE6", 2f)
+            background = circleBg("#CC141413", "#55F2EEE6", 1.5f)
             contentDescription = "Close camera"
             setOnClickListener {
                 persistTelemetry()
@@ -164,85 +178,203 @@ class LiveCameraActivity : ComponentActivity() {
             }
         }
 
-        val topRow = LinearLayout(this).apply {
+        val topHud = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(scoreView)
-            addView(
-                metaView,
-                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(10f) },
-            )
+            addView(metaView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8f) })
             addView(View(this@LiveCameraActivity), LinearLayout.LayoutParams(0, 1, 1f))
             addView(closeBtn, LinearLayout.LayoutParams(dp(44f), dp(44f)))
         }
 
-        // Floating circular shutter button with Squint horizontal bar core.
+        statusPill = TextView(this).apply {
+            text = "BEST-EFFORT OCR · ALIGN TEXT"
+            setTextColor(Color.parseColor("#F2EEE6"))
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textSize = 10f
+            letterSpacing = 0.05f
+            background = roundedBg("#CC141413", "#33F2EEE6", 999f, 1f)
+            setPadding(dp(14f), dp(6f), dp(14f), dp(6f))
+        }
+
+        errorText = TextView(this).apply {
+            text = "Camera unavailable."
+            setTextColor(Color.parseColor("#F2EEE6"))
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }
+        errorCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = roundedBg("#E61C1B1A", "#55F2EEE6", 24f, 1.5f)
+            setPadding(dp(24f), dp(20f), dp(24f), dp(20f))
+            visibility = View.GONE
+            addView(errorText)
+        }
+
+        val viewportCard = FrameLayout(this).apply {
+            background = roundedBg("#161615", "#2A2927", 28f, 1f)
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, viewportRadius)
+                }
+            }
+            clipToOutline = true
+            addView(textureView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(brackets, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(flashOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(topHud, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply {
+                setMargins(dp(14f), dp(14f), dp(14f), 0)
+            })
+            addView(statusPill, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(16f)
+            })
+            addView(errorCard, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).apply {
+                setMargins(dp(24f), 0, dp(24f), 0)
+            })
+        }
+
+        torchBtn = TextView(this).apply {
+            text = "FLASH"
+            setTextColor(Color.parseColor("#F2EEE6"))
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textSize = 10f
+            gravity = Gravity.CENTER
+            background = roundedBg("#242321", "#44F2EEE6", 999f, 1.5f)
+            contentDescription = "Toggle camera flash"
+            setOnClickListener { toggleTorch() }
+        }
+
         val shutterCore = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(4f).toFloat()
                 setColor(Color.parseColor("#111110"))
             }
         }
         val shutterBtn = FrameLayout(this).apply {
-            background = circleBg("#FF4B1F", "#F2EEE6", 4f)
+            background = circleBg("#FF4B1F", "#F2EEE6", 3.5f)
             contentDescription = "Capture and seal frame"
-            addView(shutterCore, FrameLayout.LayoutParams(dp(28f), dp(10f), Gravity.CENTER))
+            addView(shutterCore, FrameLayout.LayoutParams(dp(26f), dp(9f), Gravity.CENTER))
             setOnTouchListener { v, ev ->
                 when (ev.action) {
-                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(75).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(130).start()
                 }
                 false
             }
-            setOnClickListener {
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                capturedRgb = latestRgb
-                capturedWidth = latestW
-                capturedHeight = latestH
-                persistTelemetry()
-                setResult(if (capturedRgb != null) RESULT_OK else RESULT_CANCELED)
-                finish()
-            }
+            setOnClickListener { captureAndFinish() }
         }
 
-        val shutterLabel = TextView(this).apply {
-            text = "CAPTURE & SEAL"
+        flipBtn = TextView(this).apply {
+            text = "FLIP"
             setTextColor(Color.parseColor("#F2EEE6"))
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            textSize = 11f
-            letterSpacing = 0.08f
+            textSize = 10f
             gravity = Gravity.CENTER
-            background = pillBg("#B30E0E0D", "#55F2EEE6", 1f)
-            setPadding(dp(14f), dp(6f), dp(14f), dp(6f))
+            background = roundedBg("#242321", "#44F2EEE6", 999f, 1.5f)
+            contentDescription = "Switch front or rear camera"
+            setOnClickListener { flipCamera() }
         }
 
-        val bottomCol = LinearLayout(this).apply {
+        val dock = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = roundedBg("#E61A1918", "#33F2EEE6", 36f, 1.5f)
+            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            addView(torchBtn, LinearLayout.LayoutParams(dp(64f), dp(46f)))
+            addView(shutterBtn, LinearLayout.LayoutParams(dp(72f), dp(72f)).apply {
+                leftMargin = dp(22f)
+                rightMargin = dp(22f)
+            })
+            addView(flipBtn, LinearLayout.LayoutParams(dp(64f), dp(46f)))
+        }
+
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(densityBadge, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(14f) })
-            addView(shutterBtn, LinearLayout.LayoutParams(dp(76f), dp(76f)))
-            addView(shutterLabel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(12f) })
-        }
-
-        val root = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#0E0E0D"))
-            addView(textureView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(brackets, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(topRow, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
-            addView(bottomCol, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+            addView(viewportCard, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
+                setMargins(dp(10f), dp(8f), dp(10f), dp(12f))
+            })
+            addView(dock, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(12f)
+            })
         }
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            topRow.setPadding(bars.left + dp(16f), bars.top + dp(14f), bars.right + dp(16f), dp(8f))
-            bottomCol.setPadding(bars.left + dp(16f), dp(8f), bars.right + dp(16f), bars.bottom + dp(24f))
-            brackets.setSafeInsets(bars.left, bars.top + dp(72f), bars.right, bars.bottom + dp(156f))
+            val topPx = if (bars.top > 0) bars.top else getDimenPx("status_bar_height")
+            v.setPadding(bars.left, topPx, bars.right, bars.bottom)
             insets
         }
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
+    }
+
+    private fun getDimenPx(name: String): Int {
+        val id = resources.getIdentifier(name, "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
+    private fun captureAndFinish() {
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        val snap = latestRgb
+        if (snap == null) {
+            statusPill.text = "WAITING FOR FRAME..."
+            return
+        }
+        flashOverlay.alpha = 0.85f
+        flashOverlay.animate().alpha(0f).setDuration(110).withEndAction {
+            capturedRgb = snap
+            capturedWidth = latestW
+            capturedHeight = latestH
+            persistTelemetry()
+            setResult(RESULT_OK)
+            finish()
+        }.start()
+    }
+
+    private fun toggleTorch() {
+        if (!hasFlash || lensFacing != CameraCharacteristics.LENS_FACING_BACK) {
+            statusPill.text = "FLASH UNAVAILABLE ON THIS LENS"
+            return
+        }
+        val b = previewBuilder ?: return
+        val s = session ?: return
+        torchOn = !torchOn
+        try {
+            b.set(CaptureRequest.FLASH_MODE, if (torchOn) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
+            s.setRepeatingRequest(b.build(), null, bgHandler)
+            torchBtn.background = if (torchOn) {
+                roundedBg("#FF4B1F", "#111110", 999f, 1.5f)
+            } else {
+                roundedBg("#242321", "#44F2EEE6", 999f, 1.5f)
+            }
+            torchBtn.setTextColor(Color.parseColor(if (torchOn) "#111110" else "#F2EEE6"))
+        } catch (_: Throwable) {
+            torchOn = false
+        }
+    }
+
+    private fun flipCamera() {
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        torchOn = false
+        torchBtn.background = roundedBg("#242321", "#44F2EEE6", 999f, 1.5f)
+        torchBtn.setTextColor(Color.parseColor("#F2EEE6"))
+        lensFacing = if (lensFacing == CameraCharacteristics.LENS_FACING_BACK) {
+            CameraCharacteristics.LENS_FACING_FRONT
+        } else {
+            CameraCharacteristics.LENS_FACING_BACK
+        }
+        closeCamera()
+        val st = textureView.surfaceTexture
+        if (st != null && textureView.isAvailable) {
+            openCamera(st)
+        }
     }
 
     override fun onResume() {
@@ -280,11 +412,11 @@ class LiveCameraActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    /** Center-crop aspect-fill matrix so the 4:3 sensor never stretches on tall phones. */
     private fun configurePreviewTransform(viewW: Int, viewH: Int) {
         if (viewW <= 0 || viewH <= 0 || previewWidth <= 0 || previewHeight <= 0) return
-        val bufW = previewHeight.toFloat() // Portrait orientation swaps sensor dims.
-        val bufH = previewWidth.toFloat()
+        val swapped = sensorOrientation == 90 || sensorOrientation == 270
+        val bufW = (if (swapped) previewHeight else previewWidth).toFloat()
+        val bufH = (if (swapped) previewWidth else previewHeight).toFloat()
         val scale = max(viewW / bufW, viewH / bufH)
         val scaledW = bufW * scale
         val scaledH = bufH * scale
@@ -315,11 +447,31 @@ class LiveCameraActivity : ComponentActivity() {
 
     @SuppressLint("MissingPermission")
     private fun openCamera(surfaceTexture: SurfaceTexture) {
-        val manager = getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
-        val cameraId = manager.cameraIdList.firstOrNull { id ->
-            manager.getCameraCharacteristics(id)
-                .get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        } ?: manager.cameraIdList.firstOrNull() ?: return
+        val manager = getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: run {
+            showCameraError("No camera service on this device.")
+            return
+        }
+        val cameraId = try {
+            manager.cameraIdList.firstOrNull { id ->
+                manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == lensFacing
+            } ?: manager.cameraIdList.firstOrNull()
+        } catch (t: Throwable) {
+            showCameraError("Camera error: ${t.javaClass.simpleName}")
+            return
+        } ?: run {
+            showCameraError("No camera hardware found.")
+            return
+        }
+
+        try {
+            val chars = manager.getCameraCharacteristics(cameraId)
+            hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            runOnUiThread {
+                torchBtn.alpha = if (hasFlash && lensFacing == CameraCharacteristics.LENS_FACING_BACK) 1f else 0.45f
+                configurePreviewTransform(textureView.width, textureView.height)
+            }
+        } catch (_: Throwable) {}
 
         surfaceTexture.setDefaultBufferSize(previewWidth, previewHeight)
         val previewSurface = Surface(surfaceTexture)
@@ -337,11 +489,14 @@ class LiveCameraActivity : ComponentActivity() {
                 object : CameraDevice.StateCallback() {
                     override fun onOpened(device: CameraDevice) {
                         cameraDevice = device
+                        runOnUiThread { errorCard.visibility = View.GONE }
                         try {
                             val req = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                                 addTarget(previewSurface)
                                 addTarget(reader.surface)
+                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                             }
+                            previewBuilder = req
                             @Suppress("DEPRECATION")
                             device.createCaptureSession(
                                 listOf(previewSurface, reader.surface),
@@ -352,11 +507,15 @@ class LiveCameraActivity : ComponentActivity() {
                                             cap.setRepeatingRequest(req.build(), null, bgHandler)
                                         } catch (_: Throwable) {}
                                     }
-                                    override fun onConfigureFailed(cap: CameraCaptureSession) {}
+                                    override fun onConfigureFailed(cap: CameraCaptureSession) {
+                                        showCameraError("Camera session failed to configure.")
+                                    }
                                 },
                                 bgHandler,
                             )
-                        } catch (_: Throwable) {}
+                        } catch (t: Throwable) {
+                            showCameraError("Preview failed: ${t.javaClass.simpleName}")
+                        }
                     }
                     override fun onDisconnected(device: CameraDevice) {
                         device.close()
@@ -365,16 +524,25 @@ class LiveCameraActivity : ComponentActivity() {
                     override fun onError(device: CameraDevice, error: Int) {
                         device.close()
                         cameraDevice = null
+                        showCameraError("Camera error code $error.")
                     }
                 },
                 bgHandler,
             )
         } catch (t: Throwable) {
-            runOnUiThread { metaView.text = "CAM ERR: ${t.javaClass.simpleName}" }
+            showCameraError("Camera open failed: ${t.javaClass.simpleName}")
+        }
+    }
+
+    private fun showCameraError(msg: String) {
+        runOnUiThread {
+            errorText.text = msg
+            errorCard.visibility = View.VISIBLE
         }
     }
 
     private fun closeCamera() {
+        previewBuilder = null
         try { session?.close() } catch (_: Throwable) {}
         session = null
         try { cameraDevice?.close() } catch (_: Throwable) {}
@@ -385,7 +553,7 @@ class LiveCameraActivity : ComponentActivity() {
 
     private fun processFrame(image: Image) {
         try {
-            val rgb = yuv420ToRgb(image, strideStep = 2)
+            val rgb = yuv420ToRgbSafe(image, strideStep = 2) ?: return
             val w = image.width / 2
             val h = image.height / 2
             latestRgb = rgb
@@ -402,22 +570,31 @@ class LiveCameraActivity : ComponentActivity() {
             val obj = try { JSONObject(json) } catch (_: Throwable) { JSONObject() }
             val score = obj.optInt("score", 0)
             val findings = obj.optInt("finding_count", 0)
-            val lines = obj.optInt("line_count", 0)
             val thermal = thermalStatusLabel()
             runOnUiThread {
                 scoreView.text = score.toString().padStart(2, '0')
-                metaView.text = "$findings HIT · ${lines}L · ${elapsedMs.toInt()}ms"
-                densityBadge.text = if (findings > 0) "SECRET SHAPED DETECTED · $thermal" else "BEST-EFFORT OCR · $thermal"
+                scoreView.background = if (findings > 0) {
+                    roundedBg("#FF4B1F", "#111110", 999f, 1.5f)
+                } else {
+                    roundedBg("#CC141413", "#55F2EEE6", 999f, 1.5f)
+                }
+                scoreView.setTextColor(Color.parseColor(if (findings > 0) "#111110" else "#F2EEE6"))
+                metaView.text = "$findings HIT · ${elapsedMs.toInt()}ms"
+                statusPill.text = if (findings > 0) "SECRET SHAPED · $thermal" else "BEST-EFFORT OCR · $thermal"
             }
+        } catch (_: Throwable) {
+            // Never crash live camera loop on a single malformed frame.
         } finally {
             image.close()
             ocrBusy.set(false)
         }
     }
 
-    private fun yuv420ToRgb(image: Image, strideStep: Int): ByteArray {
+    private fun yuv420ToRgbSafe(image: Image, strideStep: Int): ByteArray? {
+        if (image.planes.size < 3 || strideStep <= 0) return null
         val w = image.width / strideStep
         val h = image.height / strideStep
+        if (w <= 0 || h <= 0) return null
         val out = ByteArray(w * h * 3)
         val yPlane = image.planes[0]
         val uPlane = image.planes[1]
@@ -425,6 +602,9 @@ class LiveCameraActivity : ComponentActivity() {
         val yBuf = yPlane.buffer
         val uBuf = uPlane.buffer
         val vBuf = vPlane.buffer
+        val yCap = yBuf.limit()
+        val uCap = uBuf.limit()
+        val vCap = vBuf.limit()
         var pos = 0
         for (y in 0 until h) {
             val sy = y * strideStep
@@ -433,15 +613,13 @@ class LiveCameraActivity : ComponentActivity() {
                 val yi = sy * yPlane.rowStride + sx * yPlane.pixelStride
                 val uvIdx = (sy / 2) * uPlane.rowStride + (sx / 2) * uPlane.pixelStride
                 val vvIdx = (sy / 2) * vPlane.rowStride + (sx / 2) * vPlane.pixelStride
+                if (yi >= yCap || uvIdx >= uCap || vvIdx >= vCap) return null
                 val yv = (yBuf.get(yi).toInt() and 0xFF)
                 val uv = (uBuf.get(uvIdx).toInt() and 0xFF) - 128
                 val vv = (vBuf.get(vvIdx).toInt() and 0xFF) - 128
-                val r = (yv + 1.402f * vv).toInt().coerceIn(0, 255)
-                val g = (yv - 0.34414f * uv - 0.71414f * vv).toInt().coerceIn(0, 255)
-                val b = (yv + 1.772f * uv).toInt().coerceIn(0, 255)
-                out[pos++] = r.toByte()
-                out[pos++] = g.toByte()
-                out[pos++] = b.toByte()
+                out[pos++] = (yv + 1.402f * vv).toInt().coerceIn(0, 255).toByte()
+                out[pos++] = (yv - 0.34414f * uv - 0.71414f * vv).toInt().coerceIn(0, 255).toByte()
+                out[pos++] = (yv + 1.772f * uv).toInt().coerceIn(0, 255).toByte()
             }
         }
         return out
@@ -499,49 +677,67 @@ class LiveCameraActivity : ComponentActivity() {
     }
 }
 
-/** Draws clean 4-corner SQUINT Flare-orange viewfinder brackets (zero heavy box chrome). */
-private class ViewfinderBracketsView(context: Context) : View(context) {
-    private val density = context.resources.displayMetrics.density
-    private val strokePx = 4f * density
-    private val armPx = 30f * density
-    private val marginPx = 24f * density
+/** Smooth rounded corner viewfinder guide brackets (zero sharp boxy corners). */
+private class RoundedBracketsView(context: Context) : View(context) {
+    private val d = context.resources.displayMetrics.density
+    private val arm = 28f * d
+    private val r = 18f * d
+    private val inset = 22f * d
+    private val topInset = 76f * d
+    private val bottomInset = 64f * d
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FF4B1F")
+        color = Color.parseColor("#CCFF4B1F")
         style = Paint.Style.STROKE
-        strokeWidth = strokePx
-        strokeCap = Paint.Cap.SQUARE
+        strokeWidth = 3f * d
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
-    private var insL = 0f
-    private var insT = 0f
-    private var insR = 0f
-    private var insB = 0f
-
-    fun setSafeInsets(left: Int, top: Int, right: Int, bottom: Int) {
-        insL = left.toFloat()
-        insT = top.toFloat()
-        insR = right.toFloat()
-        insB = bottom.toFloat()
-        invalidate()
-    }
+    private val path = Path()
+    private val arc = RectF()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val l = insL + marginPx
-        val t = insT + marginPx
-        val r = width - insR - marginPx
-        val b = height - insB - marginPx
-        if (r - l < armPx * 2 || b - t < armPx * 2) return
+        val l = inset
+        val t = topInset
+        val right = width - inset
+        val b = height - bottomInset
+        if (right - l < arm * 2 || b - t < arm * 2) return
+        val dia = r * 2f
+
         // Top-left
-        canvas.drawLine(l, t, l + armPx, t, paint)
-        canvas.drawLine(l, t, l, t + armPx, paint)
+        path.reset()
+        path.moveTo(l, t + arm)
+        path.lineTo(l, t + r)
+        arc.set(l, t, l + dia, t + dia)
+        path.arcTo(arc, 180f, 90f)
+        path.lineTo(l + arm, t)
+        canvas.drawPath(path, paint)
+
         // Top-right
-        canvas.drawLine(r - armPx, t, r, t, paint)
-        canvas.drawLine(r, t, r, t + armPx, paint)
+        path.reset()
+        path.moveTo(right - arm, t)
+        path.lineTo(right - r, t)
+        arc.set(right - dia, t, right, t + dia)
+        path.arcTo(arc, 270f, 90f)
+        path.lineTo(right, t + arm)
+        canvas.drawPath(path, paint)
+
         // Bottom-left
-        canvas.drawLine(l, b, l + armPx, b, paint)
-        canvas.drawLine(l, b - armPx, l, b, paint)
+        path.reset()
+        path.moveTo(l, b - arm)
+        path.lineTo(l, b - r)
+        arc.set(l, b - dia, l + dia, b)
+        path.arcTo(arc, 180f, -90f)
+        path.lineTo(l + arm, b)
+        canvas.drawPath(path, paint)
+
         // Bottom-right
-        canvas.drawLine(r - armPx, b, r, b, paint)
-        canvas.drawLine(r, b - armPx, r, b, paint)
+        path.reset()
+        path.moveTo(right - arm, b)
+        path.lineTo(right - r, b)
+        arc.set(right - dia, b - dia, right, b)
+        path.arcTo(arc, 90f, -90f)
+        path.lineTo(right, b - arm)
+        canvas.drawPath(path, paint)
     }
 }
