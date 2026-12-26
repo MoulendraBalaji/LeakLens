@@ -321,7 +321,7 @@ class LiveCameraActivity : ComponentActivity() {
     }
 
     private fun captureAndFinish() {
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         val snap = latestRgb
         if (snap == null) {
             statusPill.text = "WAITING FOR FRAME..."
@@ -361,7 +361,7 @@ class LiveCameraActivity : ComponentActivity() {
     }
 
     private fun flipCamera() {
-        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         torchOn = false
         torchBtn.background = roundedBg("#242321", "#44F2EEE6", 999f, 1.5f)
         torchBtn.setTextColor(Color.parseColor("#F2EEE6"))
