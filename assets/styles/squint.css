@@ -73,15 +73,15 @@
   --z-boot: 50;
   --z-toast: 60;
 
-  /* Motion tokens (sole allowed values) */
-  --dur-tap: 90ms;
-  --dur-snap: 140ms;
-  --dur-base: 240ms;
-  --dur-scene: 420ms;
-  --dur-hero: 700ms;
+  /* Motion tokens (snappy 120Hz compositor-only timing) */
+  --dur-tap: 80ms;
+  --dur-snap: 130ms;
+  --dur-base: 220ms;
+  --dur-scene: 360ms;
+  --dur-hero: 620ms;
   --ease-out: cubic-bezier(.16, 1, .3, 1);
   --ease-snap: cubic-bezier(.2, .9, .1, 1);
-  --spring-stamp: cubic-bezier(.2, 1.28, .35, 1);
+  --spring-stamp: cubic-bezier(.2, 1.24, .32, 1);
 
   /* Live WindowInsets variables updated by Android/iOS host */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -1579,6 +1579,249 @@ a.brand-mark {
   font-size: 13px;
 }
 
+/* Centered bottom thumb hub + hold-to-slide Accordion tray (compositor-only GPU motion) */
+.dial-hub.dial-center-dock {
+  left: 50%;
+  right: auto;
+  bottom: calc(18px + var(--safe-bottom) + var(--ime));
+  transform: translate3d(-50%, 0, 0) scale(1);
+  touch-action: none;
+  backface-visibility: hidden;
+  will-change: transform;
+  transition: transform var(--dur-snap) var(--spring-stamp);
+}
+
+.dial-hub.dial-center-dock:active {
+  transform: translate3d(-50%, 0, 0) scale(0.92);
+}
+
+.dial-hub.dial-center-dock.is-holding {
+  transform: translate3d(-50%, 0, 0) scale(0.86);
+}
+
+.acc-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--night);
+  opacity: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 16px 16px calc(98px + var(--safe-bottom) + var(--ime));
+  z-index: var(--z-ring);
+  animation: acc-fade-in var(--dur-snap) var(--ease-out) forwards;
+}
+
+.acc-dock {
+  width: min(368px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.acc-caption {
+  padding: 8px 16px;
+  border: 2px solid var(--bone);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--bone);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+  transform: translate3d(0, 10px, 0);
+  opacity: 0;
+  animation: acc-pop-up var(--dur-base) var(--ease-out) forwards;
+}
+
+.acc-tray {
+  touch-action: none;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  transform-origin: center bottom;
+  animation: acc-unfurl var(--dur-base) var(--spring-stamp) forwards;
+}
+
+.acc-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.acc-item {
+  min-height: 50px;
+  padding: 10px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-btn);
+  background: var(--bone);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform var(--dur-tap) var(--ease-snap);
+}
+
+.acc-item:active,
+.acc-item.is-hover,
+.list-row.is-hover {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--bone);
+  transform: translate3d(0, -2px, 0) scale(1.03);
+}
+
+.acc-num {
+  font-family: var(--font-num);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  min-width: 18px;
+  text-align: center;
+}
+
+.acc-name {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+@keyframes acc-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes acc-pop-up {
+  from { transform: translate3d(0, 10px, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+@keyframes acc-unfurl {
+  from { transform: translate3d(0, 22px, 0) scale(0.9); opacity: 0; }
+  to { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+
+/* Smooth GPU route entrance */
+.view-enter {
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: view-slide-in var(--dur-base) var(--ease-out) forwards;
+}
+
+@keyframes view-slide-in {
+  from { transform: translate3d(0, 12px, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+/* Immersive Opening Logo Reveal (GPU transform + opacity only, <= 950 ms) */
+#boot-root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-toast);
+  pointer-events: auto;
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+
+#boot-root:empty {
+  display: none;
+}
+
+#boot-root.is-done {
+  opacity: 0;
+  transform: scale(1.05);
+  pointer-events: none;
+}
+
+.boot-overlay {
+  width: 100%;
+  height: 100%;
+  background: var(--night);
+  color: var(--bone);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.boot-logo {
+  transform: scale(0.6);
+  opacity: 0;
+  animation: boot-ring-pop var(--dur-scene) var(--spring-stamp) forwards;
+}
+
+.boot-ring {
+  width: 120px;
+  height: 120px;
+  border-radius: var(--radius-circle);
+  background: var(--bone);
+  border: 6px solid var(--flare);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.boot-bar {
+  width: 64px;
+  height: 22px;
+  border-radius: var(--radius-btn);
+  background: var(--ink);
+  transform-origin: left center;
+  animation: boot-bar-glance var(--dur-hero) var(--ease-out) forwards;
+}
+
+.boot-word {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--bone);
+  transform: translate3d(0, 14px, 0);
+  opacity: 0;
+  animation: boot-word-up var(--dur-scene) var(--ease-out) 140ms forwards;
+}
+
+.boot-sub {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--flare);
+  padding: 5px 12px;
+  border: 1.5px solid var(--flare);
+  border-radius: var(--radius-pill);
+  transform: translate3d(0, 10px, 0);
+  opacity: 0;
+  animation: boot-word-up var(--dur-base) var(--ease-out) 240ms forwards;
+}
+
+@keyframes boot-ring-pop {
+  0% { transform: scale(0.55); opacity: 0; }
+  65% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes boot-bar-glance {
+  0% { transform: scaleX(0) translate3d(0, 0, 0); }
+  38% { transform: scaleX(1) translate3d(0, 0, 0); }
+  62% { transform: scaleX(1) translate3d(8px, 0, 0) scaleY(0.18); }
+  80% { transform: scaleX(1) translate3d(8px, 0, 0) scaleY(1); }
+  100% { transform: scaleX(1) translate3d(6px, 0, 0); }
+}
+
+@keyframes boot-word-up {
+  from { transform: translate3d(0, 14px, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
 /* Reduced motion: instant purposeful swaps, no looping/shake/expand */
 @media (prefers-reduced-motion: reduce) {
   .scene-word,
@@ -1586,6 +1829,14 @@ a.brand-mark {
   .seal-bar-stamp,
   .receipt,
   .breathe-once,
+  .boot-logo,
+  .boot-bar,
+  .boot-word,
+  .boot-sub,
+  .view-enter,
+  .acc-scrim,
+  .acc-caption,
+  .acc-tray,
   .iris-wipe.is-active,
   .squint-eye[data-state="idle"] .eye-lid-top,
   .squint-eye[data-state="alarmed"] {

@@ -6,16 +6,16 @@
   "use strict";
   const B = window.LeakLensNative || null;
   const HOLES = [
-    ["look", "1", "LOOK", "Look: scan text in editor", 15],
-    ["paste", "2", "PASTE", "Paste: read clipboard into editor", 45],
-    ["camera", "3", "CAM", "Camera: scan with live camera", 75],
-    ["gallery", "4", "PHOTO", "Gallery: import photo from gallery", 105],
-    ["file", "5", "FILE", "File: scan a local text file", 135],
-    ["diff", "6", "DIFF", "Diff: scan a git diff", 165],
-    ["seal", "7", "SEAL", "Seal: redact secrets and export", 195],
-    ["vault", "8", "VAULT", "Vault: register secret fingerprints", 225],
-    ["prove", "9", "PROVE", "Prove: offline check and Device Check", 255],
-    ["settings", "0", "SET", "Settings: theme, motion, and privacy", 285],
+    ["look", "1", "LOOK", "Scan text in editor"],
+    ["paste", "2", "PASTE", "Read clipboard on tap"],
+    ["camera", "3", "CAMERA", "Live Lens viewfinder"],
+    ["gallery", "4", "PHOTO", "Pick from gallery"],
+    ["file", "5", "FILE", "Scan local text file"],
+    ["diff", "6", "DIFF", "Scan a git diff"],
+    ["seal", "7", "SEAL", "Redact & export"],
+    ["vault", "8", "VAULT", "Secret fingerprints"],
+    ["prove", "9", "PROVE", "Offline & Device Check"],
+    ["settings", "0", "SETTINGS", "Theme, motion & privacy"],
   ];
   const SAMPLE = ["tok", "en=", "AKIA", "IOSFODNN7EXAMPLE\n", "ghp_", "1234567890abcdefghijklmnopqrstuvwx12"].join("");
   const S = {
@@ -23,9 +23,10 @@
     theme: document.body.dataset.theme || "daylight",
     reducedMotion: document.body.dataset.reducedMotion === "true",
     localSound: false, piiPack: false, maskedHistory: false, secondOpinionOcr: false,
-    actionsAsList: false, dialEdge: "right", hasCamera: true, vaultEntries: "",
+    actionsAsList: false, hasCamera: true, vaultEntries: "",
     editorText: "", lastScan: { score: 0, band: "clear", findings: [], rects: [] },
-    triageItems: [], triageIndex: 0, dialOpen: false, lastFocus: null, deviceCheckRan: false,
+    triageItems: [], triageIndex: 0, dialOpen: false, activeHole: null,
+    lastFocus: null, deviceCheckRan: false, booted: false,
     proveInfo: { airplaneOn: false, permissions: [], sbomCount: 177, gateG1: "DEFERRED - unmeasured on device" },
     scanTimer: null, toastTimer: null, holdTimer: null,
   };
@@ -49,12 +50,12 @@
   };
   const toast = (msg, undoText, onUndo) => {
     const r = document.getElementById("toast-root"); clr(r);
-    if (S.toastTimer) clearTimeout(S.toastTimer);
+    clearTimeout(S.toastTimer);
     r.appendChild(h("div", { class: "toast-bar", role: "status" }, [
       h("span", { class: "mono toast-msg", text: msg }),
       undoText && onUndo ? h("button", { type: "button", class: "btn-chip", "data-action": "undo", text: undoText, onclick: () => { onUndo(); clr(r); } }) : null,
     ]));
-    S.toastTimer = setTimeout(() => clr(r), 5000);
+    S.toastTimer = setTimeout(() => clr(r), 4800);
   };
   const sheet = (title, body, cta, onCta) => {
     const r = document.getElementById("sheet-root"); clr(r);
@@ -115,15 +116,11 @@
     S.route = route; S.pillar = pillar || S.pillar;
     if (changed && !S.reducedMotion && iris) {
       iris.classList.remove("is-active"); void iris.offsetWidth; iris.classList.add("is-active");
-      setTimeout(() => { syncBody(); render(); }, 180);
-      setTimeout(() => iris.classList.remove("is-active"), 450);
+      setTimeout(() => { syncBody(); render(); }, 150);
+      setTimeout(() => iris.classList.remove("is-active"), 380);
     } else { syncBody(); render(); }
   };
-  const eye = (st, small) => h("div", { class: small ? "squint-eye eye-compact" : "squint-eye", "data-state": st, role: "img", "aria-label": "Squint " + st }, [
-    h("div", { class: "eye-pupil-bar", "aria-hidden": "true" }),
-    h("div", { class: "eye-lid-top", "aria-hidden": "true" }),
-    h("div", { class: "eye-lid-bottom", "aria-hidden": "true" }),
-  ]);
+  const eye = (st, small) => h("div", { class: small ? "squint-eye eye-compact" : "squint-eye", "data-state": st, role: "img", "aria-label": "Squint " + st }, [h("div", { class: "eye-pupil-bar", "aria-hidden": "true" }), h("div", { class: "eye-lid-top", "aria-hidden": "true" }), h("div", { class: "eye-lid-bottom", "aria-hidden": "true" })]);
   const top = (l, b) => h("header", { class: "topbar" }, [h("span", { class: "brand-mark", text: "LEAKLENS / " + l }), h("span", { class: "status-badge", text: b })]);
   const ticks = () => h("div", { class: "tick-scale", "aria-hidden": "true" }, Array.from({ length: 13 }, (_, i) => h("span", { class: i % 4 === 0 ? "tick tick-major" : "tick" })));
   const headlineFor = (sc) => sc === 0 ? "Nothing. Suspiciously clean." : sc < 50 ? "A few things. Fixable." : "Ok that's a lot of keys.";
@@ -162,7 +159,7 @@
       oninput: (e) => {
         S.editorText = e.target.value;
         clearTimeout(S.scanTimer);
-        S.scanTimer = setTimeout(() => { scan(S.editorText); paintMarks(ov, gt); }, 220);
+        S.scanTimer = setTimeout(() => { scan(S.editorText); paintMarks(ov, gt); }, 200);
       },
     });
     ta.value = S.editorText; paintMarks(ov, gt);
@@ -190,26 +187,26 @@
     measure: () => {
       const sc = S.lastScan.score || 0;
       return [
-        h("section", { class: "read-band" }, [
+        h("section", { class: "read-band view-enter" }, [
           top("MEASURE", "G1 DEFERRED"),
           h("h1", { class: "headline-hero scene-word", text: headlineFor(sc) }),
           h("div", { class: "score-block" }, [
             h("div", { class: "score-row" }, [
               h("div", { class: "score-numeral", text: String(sc).padStart(2, "0") }),
-              h("span", { class: "mono score-caption", text: sc === 0 ? "EXPOSURE SCORE\nHOLD DIAL FOR ACTIONS" : "EXPOSURE SCORE\n" + (S.lastScan.findings || []).length + " FINDINGS" }),
+              h("span", { class: "mono score-caption", text: sc === 0 ? "EXPOSURE SCORE\nHOLD & SLIDE DIAL" : "EXPOSURE SCORE\n" + (S.lastScan.findings || []).length + " FINDINGS" }),
             ]),
             ticks(),
           ]),
           h("p", { class: "mono muted-note", text: "OCR accuracy not yet validated on real-world photos." }),
         ]),
-        h("section", { class: "control-band" }, [editorNode()]),
+        h("section", { class: "control-band view-enter" }, [editorNode()]),
       ];
     },
     triage: () => {
       const items = S.triageItems;
       if (!items.length) return [
-        h("section", { class: "read-band" }, [top("TRIAGE", "BETA"), h("h1", { class: "headline-hero", text: "All clear." }), h("p", { class: "mono muted-note", text: "No pending findings to review." })]),
-        h("section", { class: "control-band" }, [h("button", { type: "button", class: "btn-primary btn-wide", "data-action": "look", text: "Back to Measure", onclick: () => go("measure", "measure") })]),
+        h("section", { class: "read-band view-enter" }, [top("TRIAGE", "BETA"), h("h1", { class: "headline-hero", text: "All clear." }), h("p", { class: "mono muted-note", text: "No pending findings to review." })]),
+        h("section", { class: "control-band view-enter" }, [h("button", { type: "button", class: "btn-primary btn-wide", "data-action": "look", text: "Back to Measure", onclick: () => go("measure", "measure") })]),
       ];
       const idx = Math.min(S.triageIndex, items.length - 1), it = items[idx];
       const card = h("article", { class: "triage-card", "aria-label": "Finding " + (idx + 1) }, [
@@ -219,16 +216,16 @@
       ]);
       let sx = 0, sy = 0, on = false;
       card.addEventListener("pointerdown", (e) => { on = true; sx = e.clientX; sy = e.clientY; card.setPointerCapture(e.pointerId); });
-      card.addEventListener("pointermove", (e) => { if (on && !S.reducedMotion) card.style.transform = "translate(" + (e.clientX - sx) + "px," + (e.clientY - sy) + "px) rotate(" + ((e.clientX - sx) * 0.06) + "deg)"; });
+      card.addEventListener("pointermove", (e) => { if (on && !S.reducedMotion) card.style.transform = "translate3d(" + (e.clientX - sx) + "px," + (e.clientY - sy) + "px,0) rotate(" + ((e.clientX - sx) * 0.055) + "deg)"; });
       card.addEventListener("pointerup", (e) => {
         if (!on) return; on = false; card.style.transform = "";
         const dx = e.clientX - sx, dy = e.clientY - sy;
-        if (dx > 80) decide(idx, "sealed"); else if (dx < -80) decide(idx, "allowed");
-        else if (dy < -80) sheet("Why flagged", it.kind + " · " + it.preview); else if (dy > 80) decide(idx, "skipped");
+        if (dx > 76) decide(idx, "sealed"); else if (dx < -76) decide(idx, "allowed");
+        else if (dy < -76) sheet("Why flagged", it.kind + " · " + it.preview); else if (dy > 76) decide(idx, "skipped");
       });
       return [
-        h("section", { class: "read-band" }, [top("TRIAGE", (idx + 1) + "/" + items.length), h("h1", { class: "headline-hero", text: "One by one." }), h("div", { class: "triage-pips" }, items.map((_, i) => h("span", { class: i <= idx ? "pip pip-done" : "pip" }))), card]),
-        h("section", { class: "control-band" }, [h("div", { class: "action-grid" }, [
+        h("section", { class: "read-band view-enter" }, [top("TRIAGE", (idx + 1) + "/" + items.length), h("h1", { class: "headline-hero", text: "One by one." }), h("div", { class: "triage-pips" }, items.map((_, i) => h("span", { class: i <= idx ? "pip pip-done" : "pip" }))), card]),
+        h("section", { class: "control-band view-enter" }, [h("div", { class: "action-grid" }, [
           h("button", { type: "button", class: "btn-primary", "data-action": "triage-seal", text: "Seal", onclick: () => decide(idx, "sealed") }),
           h("button", { type: "button", class: "btn-secondary", "data-action": "triage-allow", text: "It's fine", onclick: () => decide(idx, "allowed") }),
           h("button", { type: "button", class: "btn-secondary", "data-action": "triage-why", text: "Why flagged", onclick: () => sheet("Why flagged", it.kind + " (" + it.severity + ")\n" + it.preview) }),
@@ -239,8 +236,8 @@
     seal: () => {
       const sealed = S.editorText && B && B.redactText ? B.redactText(S.editorText) : S.editorText;
       return [
-        h("section", { class: "read-band" }, [top("SEAL", "BEST-EFFORT"), h("h1", { class: "headline-hero", text: "Sealed. I checked twice." }), h("div", { class: "panel panel-hero" }, [h("pre", { class: "detail-pre", text: sealed ? sealed.slice(0, 400) : "Nothing loaded yet. Hold the dial for Camera, Photo, or File." })])]),
-        h("section", { class: "control-band" }, [
+        h("section", { class: "read-band view-enter" }, [top("SEAL", "BEST-EFFORT"), h("h1", { class: "headline-hero", text: "Sealed. I checked twice." }), h("div", { class: "panel panel-hero" }, [h("pre", { class: "detail-pre", text: sealed ? sealed.slice(0, 400) : "Nothing loaded yet. Hold & slide dial for Camera, Photo, or File." })])]),
+        h("section", { class: "control-band view-enter" }, [
           h("button", { type: "button", class: "btn-primary btn-wide", "data-action": "copy-sealed", text: "Copy sealed (60s clear)", onclick: () => { if (B && sealed) B.copySensitive(sealed); toast("Copied sensitive. Clears in 60s."); } }),
           h("div", { class: "pill-row" }, [
             h("button", { type: "button", class: "btn-secondary", "data-action": "receipt", text: "Receipt", onclick: () => go("receipt", "seal") }),
@@ -250,21 +247,19 @@
       ];
     },
     receipt: () => [
-      h("section", { class: "read-band" }, [top("RECEIPT", "BEST-EFFORT"), h("div", { class: "receipt-wrap" }, [h("article", { class: "receipt" }, [h("p", { class: "receipt-head", text: "REDACTION RECEIPT" }), h("p", { text: "MODE: best-effort" }), h("p", { text: "SCORE: " + String(S.lastScan.score || 0).padStart(2, "0") }), h("p", { text: "FINDINGS: " + (S.lastScan.findings || []).length }), h("p", { class: "receipt-note", text: "Cannot prove absence of text the OCR cannot read." })]), zigEdge()])]),
-      h("section", { class: "control-band" }, [h("button", { type: "button", class: "btn-primary btn-wide", "data-action": "share-receipt", text: "Share receipt", onclick: () => { if (B) B.shareText("LeakLens Receipt", "Score: " + (S.lastScan.score || 0) + "\nFindings: " + (S.lastScan.findings || []).length + "\nBest-effort; Gate G1 DEFERRED."); toast("Receipt ready."); } })]),
+      h("section", { class: "read-band view-enter" }, [top("RECEIPT", "BEST-EFFORT"), h("div", { class: "receipt-wrap" }, [h("article", { class: "receipt" }, [h("p", { class: "receipt-head", text: "REDACTION RECEIPT" }), h("p", { text: "MODE: best-effort" }), h("p", { text: "SCORE: " + String(S.lastScan.score || 0).padStart(2, "0") }), h("p", { text: "FINDINGS: " + (S.lastScan.findings || []).length }), h("p", { class: "receipt-note", text: "Cannot prove absence of text the OCR cannot read." })]), zigEdge()])]),
+      h("section", { class: "control-band view-enter" }, [h("button", { type: "button", class: "btn-primary btn-wide", "data-action": "share-receipt", text: "Share receipt", onclick: () => { if (B) B.shareText("LeakLens Receipt", "Score: " + (S.lastScan.score || 0) + "\nFindings: " + (S.lastScan.findings || []).length + "\nBest-effort; Gate G1 DEFERRED."); toast("Receipt ready."); } })]),
     ],
     prove: () => [
-      h("section", { class: "read-band" }, [top("PROVE", "G1 DEFERRED"), h("h1", { class: "headline-hero", text: S.proveInfo.airplaneOn ? "Airplane mode on." : "Flip airplane mode." }), h("div", { class: "panel prove-panel" }, [h("p", { class: "mono prove-row", text: "GATE G1: " + S.proveInfo.gateG1 }), h("p", { class: "mono prove-row", text: "SBOM CRATES: " + S.proveInfo.sbomCount }), h("p", { class: "mono prove-row", text: "PERMISSIONS: " + ((S.proveInfo.permissions || []).join(", ") || "none") })])]),
-      h("section", { class: "control-band" }, [
-        h("div", { class: "pill-row" }, [
-          h("button", { type: "button", class: "btn-primary", "data-action": "device-check", text: "Run Device Check", onclick: () => { const rep = B && B.runDeviceCheck ? B.runDeviceCheck() : "Device Check requires native app."; S.deviceCheckRan = !!(B && B.runDeviceCheck); sheet("Device Check (counts only)", rep, "Share .txt", () => B && B.shareText("LeakLens Device Check", rep)); } }),
-          h("button", { type: "button", class: "btn-secondary", "data-action": "device-check-save", text: "Save .txt", onclick: () => { if (!S.deviceCheckRan) return toast("Run Device Check first."); B && B.saveDeviceCheckReport && B.saveDeviceCheckReport(); toast("Choose save location."); } }),
-        ]),
-      ]),
+      h("section", { class: "read-band view-enter" }, [top("PROVE", "G1 DEFERRED"), h("h1", { class: "headline-hero", text: S.proveInfo.airplaneOn ? "Airplane mode on." : "Flip airplane mode." }), h("div", { class: "panel prove-panel" }, [h("p", { class: "mono prove-row", text: "GATE G1: " + S.proveInfo.gateG1 }), h("p", { class: "mono prove-row", text: "SBOM CRATES: " + S.proveInfo.sbomCount }), h("p", { class: "mono prove-row", text: "PERMISSIONS: " + ((S.proveInfo.permissions || []).join(", ") || "none") })])]),
+      h("section", { class: "control-band view-enter" }, [h("div", { class: "pill-row" }, [
+        h("button", { type: "button", class: "btn-primary", "data-action": "device-check", text: "Run Device Check", onclick: () => { const rep = B && B.runDeviceCheck ? B.runDeviceCheck() : "Device Check requires native app."; S.deviceCheckRan = !!(B && B.runDeviceCheck); sheet("Device Check (counts only)", rep, "Share .txt", () => B && B.shareText("LeakLens Device Check", rep)); } }),
+        h("button", { type: "button", class: "btn-secondary", "data-action": "device-check-save", text: "Save .txt", onclick: () => { if (!S.deviceCheckRan) return toast("Run Device Check first."); B && B.saveDeviceCheckReport && B.saveDeviceCheckReport(); toast("Choose save location."); } }),
+      ])]),
     ],
     vault: () => [
-      h("section", { class: "read-band" }, [top("VAULT", "SHA-256"), h("h1", { class: "headline-hero", text: "Known secrets." }), h("div", { class: "panel" }, [h("pre", { class: "detail-pre", text: S.vaultEntries || "No fingerprints saved yet." })])]),
-      h("section", { class: "control-band" }, [h("button", { type: "button", class: "btn-primary btn-wide", "data-action": "vault-register", text: "Register fingerprint", onclick: vaultSheet })]),
+      h("section", { class: "read-band view-enter" }, [top("VAULT", "SHA-256"), h("h1", { class: "headline-hero", text: "Known secrets." }), h("div", { class: "panel" }, [h("pre", { class: "detail-pre", text: S.vaultEntries || "No fingerprints saved yet." })])]),
+      h("section", { class: "control-band view-enter" }, [h("button", { type: "button", class: "btn-primary btn-wide", "data-action": "vault-register", text: "Register fingerprint", onclick: vaultSheet })]),
     ],
     settings: () => {
       const tog = (lbl, key) => h("button", {
@@ -276,76 +271,87 @@
           type: "button", class: S.themePref === m ? "seg-btn is-on" : "seg-btn", role: "radio", "aria-checked": String(S.themePref === m), "data-action": "theme-" + m, text: m.toUpperCase(),
           onclick: () => { S.themePref = m; if (B && B.updatePref) S.theme = JSON.parse(B.updatePref("themePref", m)).theme; else S.theme = m === "night" ? "night" : "daylight"; syncBody(); render(); },
         })));
-      return [h("section", { class: "read-band" }, [top("SETTINGS", "OFFLINE"), h("h1", { class: "headline-hero", text: "Service panel." }), h("div", { class: "row-list" }, [seg, tog("Reduced motion", "reducedMotion"), tog("Show actions as list", "actionsAsList"), tog("Local sound", "localSound"), tog("PII pack", "piiPack"), tog("Second-opinion OCR", "secondOpinionOcr")])])];
+      return [h("section", { class: "read-band view-enter" }, [top("SETTINGS", "OFFLINE"), h("h1", { class: "headline-hero", text: "Service panel." }), h("div", { class: "row-list" }, [seg, tog("Reduced motion", "reducedMotion"), tog("Show actions as list", "actionsAsList"), tog("Local sound", "localSound"), tog("PII pack", "piiPack"), tog("Second-opinion OCR", "secondOpinionOcr")])])];
     },
   };
   const render = () => { const r = document.getElementById("app-root"); clr(r); for (const n of (views[S.route] || views.measure)()) r.appendChild(n); };
-  const closeDial = () => { S.dialOpen = false; renderDial(); S.lastFocus && S.lastFocus.focus && S.lastFocus.focus(); };
+  const closeDial = () => { S.dialOpen = false; S.activeHole = null; renderDial(); S.lastFocus && S.lastFocus.focus && S.lastFocus.focus(); };
+  const highlightAt = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    const pill = el && el.closest ? el.closest(".acc-item, .list-row") : null;
+    const id = pill ? pill.getAttribute("data-action") : null;
+    if (id === S.activeHole) return id;
+    document.querySelectorAll(".is-hover").forEach((n) => n.classList.remove("is-hover"));
+    const cap = document.getElementById("acc-caption");
+    if (pill && id) {
+      pill.classList.add("is-hover"); S.activeHole = id; hap("tick");
+      const meta = HOLES.find((r) => r[0] === id);
+      if (cap && meta) cap.textContent = meta[1] + " · " + meta[2] + " — " + meta[3];
+    } else { S.activeHole = null; if (cap) cap.textContent = "SLIDE TO PICK · RELEASE TO OPEN"; }
+    return S.activeHole;
+  };
   const renderDial = () => {
     const root = document.getElementById("dial-root"); clr(root);
     const hub = h("button", {
-      type: "button", id: "dial-hub", class: "dial-hub dial-" + S.dialEdge,
+      type: "button", id: "dial-hub", class: "dial-hub dial-center-dock",
       "data-action": "dial-toggle", "aria-expanded": String(S.dialOpen), "aria-haspopup": "menu",
-      "aria-label": S.dialOpen ? "Close actions dial" : "Hold or tap to open actions dial",
+      "aria-label": S.dialOpen ? "Close actions menu" : "Hold and slide or tap to open actions menu",
     }, [eye(S.dialOpen ? "curious" : "idle", true)]);
-    let hDown = false, hStartX = 0, hDragged = false, hOpenedByHold = false;
-    const openNow = () => { S.lastFocus = hub; S.dialOpen = true; hap("thud"); renderDial(); };
+    let hDown = false, hHoldOpened = false, hMoved = false, startY = 0;
+    const openTray = () => { S.lastFocus = hub; S.dialOpen = true; hap("thud"); renderDial(); };
     hub.addEventListener("pointerdown", (e) => {
-      hDown = true; hDragged = false; hOpenedByHold = false; hStartX = e.clientX;
-      hub.classList.add("is-holding"); hub.setPointerCapture(e.pointerId);
+      hDown = true; hHoldOpened = false; hMoved = false; startY = e.clientY;
+      hub.classList.add("is-holding");
       clearTimeout(S.holdTimer);
-      S.holdTimer = setTimeout(() => { if (hDown && !hDragged && !S.dialOpen) { hOpenedByHold = true; openNow(); } }, 220);
+      if (!S.dialOpen) S.holdTimer = setTimeout(() => { if (hDown) { hHoldOpened = true; openTray(); } }, 140);
     });
     hub.addEventListener("pointermove", (e) => {
       if (!hDown) return;
-      if (Math.abs(e.clientX - hStartX) > 28) { hDragged = true; clearTimeout(S.holdTimer); hub.classList.remove("is-holding"); }
+      if (Math.abs(e.clientY - startY) > 12) hMoved = true;
+      if (!S.dialOpen && startY - e.clientY > 18) { clearTimeout(S.holdTimer); hHoldOpened = true; openTray(); }
+      if (S.dialOpen) highlightAt(e.clientX, e.clientY);
     });
-    hub.addEventListener("pointerup", (e) => {
+    const release = (e) => {
       if (!hDown) return; hDown = false; clearTimeout(S.holdTimer); hub.classList.remove("is-holding");
-      if (hDragged) {
-        const edge = e.clientX < window.innerWidth / 2 ? "left" : "right";
-        if (edge !== S.dialEdge) { S.dialEdge = edge; B && B.updatePref && B.updatePref("dialEdge", edge); hap("tick"); renderDial(); }
+      if (hHoldOpened) {
+        const picked = highlightAt(e.clientX, e.clientY);
+        if (picked) { hap("thud"); closeDial(); act(picked); return; }
+        if (hMoved) closeDial();
         return;
       }
-      if (!hOpenedByHold) { S.lastFocus = hub; S.dialOpen = !S.dialOpen; hap("tick"); renderDial(); }
-    });
+      S.lastFocus = hub; S.dialOpen = !S.dialOpen; hap("tick"); renderDial();
+    };
+    hub.addEventListener("pointerup", release);
     hub.addEventListener("pointercancel", () => { hDown = false; clearTimeout(S.holdTimer); hub.classList.remove("is-holding"); });
-    hub.addEventListener("click", (e) => { if (e.detail === 0 || !hOpenedByHold) { if (!e.isTrusted) { S.lastFocus = hub; S.dialOpen = !S.dialOpen; renderDial(); } } });
+    hub.addEventListener("click", (e) => { if (!e.isTrusted) { S.lastFocus = hub; S.dialOpen = !S.dialOpen; renderDial(); } });
     hub.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); S.lastFocus = hub; S.dialOpen = !S.dialOpen; hap("tick"); renderDial(); } });
-    root.appendChild(hub);
-    if (!S.dialOpen) return;
-    const caption = h("div", { class: "dial-caption mono", text: "TAP OR ROTATE TO STOP" });
-    const scrim = h("div", { class: "dial-scrim", onclick: (e) => { if (e.target === scrim) closeDial(); } });
-    if (S.actionsAsList || S.reducedMotion) {
-      const list = h("div", { class: "dial-list", role: "menu" }, HOLES.map(([id, d, lbl, a11y]) =>
-        h("button", { type: "button", class: "list-row", role: "menuitem", "data-action": id, disabled: (id === "camera" && !S.hasCamera) ? "true" : null, text: d + "  " + a11y, "aria-label": a11y, onclick: () => { closeDial(); act(id); } })));
-      scrim.appendChild(list); root.appendChild(scrim); list.firstChild && list.firstChild.focus(); return;
+    if (S.dialOpen) {
+      const scrim = h("div", { class: "acc-scrim", onclick: (e) => { if (e.target === scrim) closeDial(); } });
+      const cap = h("div", { id: "acc-caption", class: "acc-caption mono", text: "SLIDE TO PICK · RELEASE TO OPEN" });
+      const tray = h("div", { class: S.actionsAsList ? "dial-list acc-tray" : "acc-grid acc-tray", role: "menu", "aria-label": "Actions menu" },
+        HOLES.map(([id, d, lbl, desc], idx) => h("button", {
+          type: "button", class: S.actionsAsList ? "list-row" : "acc-item", role: "menuitem",
+          "data-action": id, style: "--i:" + idx, disabled: (id === "camera" && !S.hasCamera) ? "true" : null,
+          "aria-label": lbl + ": " + desc, onclick: () => { closeDial(); act(id); },
+        }, [h("span", { class: "acc-num", text: d }), h("span", { class: "acc-name", text: lbl })])));
+      tray.addEventListener("pointermove", (e) => { if (e.buttons) highlightAt(e.clientX, e.clientY); });
+      tray.addEventListener("pointerup", (e) => { const p = highlightAt(e.clientX, e.clientY); if (p && e.pointerType === "touch") { closeDial(); act(p); } });
+      scrim.appendChild(h("div", { class: "acc-dock" }, [cap, tray]));
+      root.appendChild(scrim);
     }
-    const disc = h("div", { class: "dial-disc", role: "menu", "aria-label": "Rotary dial" }, [
-      h("div", { class: "dial-center", "aria-hidden": "true" }, [eye("curious", true)]),
-      ...HOLES.map(([id, d, lbl, a11y, deg]) => {
-        const rad = (deg * Math.PI) / 180;
-        const btn = h("button", {
-          type: "button", class: "dial-hole", role: "menuitem", "data-action": id, "aria-label": a11y,
-          style: "left:" + (168 + 120 * Math.sin(rad) - 27).toFixed(1) + "px;top:" + (168 - 120 * Math.cos(rad) - 27).toFixed(1) + "px;",
-          onclick: () => { closeDial(); act(id); },
-        }, [h("span", { class: "hole-d", text: d }), h("span", { class: "hole-l", text: lbl })]);
-        let on = false, lastA = 0, rot = 0, moved = false; const need = 315 - deg;
-        const ang = (e) => { const r = disc.getBoundingClientRect(); return ((Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180) / Math.PI + 360) % 360; };
-        btn.addEventListener("pointerdown", (e) => { on = true; moved = false; lastA = ang(e); rot = 0; caption.textContent = d + " · " + a11y.toUpperCase(); btn.setPointerCapture(e.pointerId); });
-        btn.addEventListener("pointermove", (e) => {
-          if (!on) return; const a = ang(e), step = ((a - lastA + 540) % 360) - 180; lastA = a;
-          const prev = rot; rot = Math.max(-12, Math.min(need, rot + step)); if (Math.abs(rot) > 4) moved = true;
-          if (Math.floor(Math.max(0, prev) / 30) !== Math.floor(Math.max(0, rot) / 30)) hap("tick");
-          disc.style.transform = "rotate(" + rot.toFixed(1) + "deg)";
-        });
-        btn.addEventListener("pointerup", () => { if (!on) return; on = false; disc.style.transform = ""; if (moved && rot >= need * 0.8) { hap("thud"); closeDial(); act(id); } else caption.textContent = "TAP OR ROTATE TO STOP"; });
-        btn.addEventListener("pointercancel", () => { on = false; disc.style.transform = ""; caption.textContent = "TAP OR ROTATE TO STOP"; });
-        return btn;
-      }),
+    root.appendChild(hub);
+  };
+  const playBoot = () => {
+    if (S.booted) return; S.booted = true;
+    const r = document.getElementById("boot-root"); if (!r) return;
+    const done = () => { r.classList.add("is-done"); setTimeout(() => clr(r), S.reducedMotion ? 80 : 280); };
+    const ov = h("div", { class: "boot-overlay", role: "presentation", onclick: done }, [
+      h("div", { class: "boot-logo" }, [h("div", { class: "boot-ring" }, [h("div", { class: "boot-bar" })])]),
+      h("div", { class: "boot-word", text: "LEAKLENS" }),
+      h("div", { class: "boot-sub mono", text: "OFFLINE · LOCAL ONLY" }),
     ]);
-    scrim.appendChild(h("div", { class: "dial-wrap" }, [h("div", { class: "dial-stage" }, [disc, h("div", { class: "dial-stop", "aria-hidden": "true" })]), caption]));
-    root.appendChild(scrim);
+    r.appendChild(ov);
+    setTimeout(done, S.reducedMotion ? 220 : 880);
   };
   const act = (id) => {
     hap("tick");
@@ -370,9 +376,7 @@
       const sr = document.getElementById("sheet-root");
       if (sr && sr.firstChild) { clr(sr); return true; }
       if (S.dialOpen) { closeDial(); return true; }
-      if (S.route !== "measure") { go("measure", "measure"); return true; }
-      return false;
-    },
+      if (S.route !== "measure") { go("measure", "measure"); return true; } return false; },
     onNativeEvent(name, p) {
       if (name === "permissionResult") sheet("Camera access", p.message || "No camera, no eyes. Your call.", p.status === "PermanentlyDenied" ? "Open settings" : null, () => B && B.openAppSettings());
       else if (name === "nativeResult") {
@@ -381,11 +385,10 @@
         if (p.kind === "file" || p.kind === "share") { S.editorText = p.text || ""; S.lastScan = p.scan || S.lastScan; S.triageItems = (S.lastScan.findings || []).map((f) => ({ ...f, status: "pending" })); go(S.triageItems.length ? "triage" : "measure", "measure"); }
         else if (p.kind === "imageOcr") { S.lastScan = p.scan || S.lastScan; S.triageItems = (S.lastScan.findings || []).map((f) => ({ ...f, status: "pending" })); sheet(p.source || "Image OCR", "Score: " + (S.lastScan.score || 0) + "\nFindings: " + (S.lastScan.findings || []).length + "\nIn memory only.", "Seal & Export PNG", () => B && (B.sealActiveImage(), B.saveSealedPng())); }
       }
-    },
-  };
+    }, };
   if (Array.isArray(window.__LL_INSETS)) window.LeakLens.applyInsets(...window.__LL_INSETS);
   window.addEventListener("keydown", (e) => { if (e.key === "Escape") window.LeakLens.handleBack(); });
   if (B && B.getState) { try { Object.assign(S, JSON.parse(B.getState())); } catch (_) {} }
-  syncBody(); render(); renderDial();
+  syncBody(); render(); renderDial(); playBoot();
   document.fonts && document.fonts.ready && document.fonts.ready.then(() => document.body.setAttribute("data-fonts-ready", "true"));
 })();

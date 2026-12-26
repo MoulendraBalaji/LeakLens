@@ -117,6 +117,7 @@ struct ContentView: View {
         <main id="app-root" class="app-shell" aria-live="polite"></main>
         <div id="dial-root"></div>
         <div id="sheet-root"></div>
+        <div id="boot-root"></div>
         <div id="toast-root" aria-live="polite"></div>
         <script src="js/app.js" defer></script>
         </body>

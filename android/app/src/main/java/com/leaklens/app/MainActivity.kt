@@ -1,6 +1,8 @@
 package com.leaklens.app
 
 import android.Manifest
+import android.animation.ArgbEvaluator
+import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -145,6 +147,8 @@ class MainActivity : ComponentActivity() {
     private var lastScore = 0
     private var lastFindingsCount = 0
     private var currentPillar = "measure"
+    private var currentBarColor = Color.parseColor("#FF4B1F")
+    private var colorAnimator: ValueAnimator? = null
 
     // --- Activity Result APIs (zero startActivityForResult) ---
 
@@ -309,11 +313,20 @@ class MainActivity : ComponentActivity() {
         actionsAsList = prefs.getBoolean("actions_as_list", false)
         dialEdge = prefs.getString("dial_edge", "right") ?: "right"
 
-        // Native FrameLayout enforces real OS system-bar, cutout, and IME padding directly
-        // (same reliability as beta.6, zero race condition with WebView/JS), while its background
-        // paints the active pillar/theme color seamlessly behind the status and nav bars.
+        // Immersive system bars merged with the active app theme color (transparent bars +
+        // native FrameLayout padding matching real OS insets so content never clips under
+        // the status bar, notch, punch-hole, gesture bar, or keyboard).
         val initialBg = resolveFieldColor(currentPillar)
+        currentBarColor = initialBg
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
         window.decorView.setBackgroundColor(initialBg)
 
         val container = android.widget.FrameLayout(this).apply {
@@ -409,6 +422,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        colorAnimator?.cancel()
         clipClearRunnable?.let { mainHandler.removeCallbacks(it) }
         activeRgb = null
         lastSealedPng = null
@@ -475,11 +489,27 @@ class MainActivity : ComponentActivity() {
 
     private fun applySystemBarAppearance(pillar: String) {
         currentPillar = pillar
-        val color = resolveFieldColor(pillar)
+        val targetColor = resolveFieldColor(pillar)
         val lightBars = resolvedTheme() != "night" && pillar != "seal"
-        window.decorView.setBackgroundColor(color)
-        rootContainer?.setBackgroundColor(color)
-        webView?.setBackgroundColor(color)
+        colorAnimator?.cancel()
+        if (targetColor != currentBarColor && !effectiveReducedMotion()) {
+            val from = currentBarColor
+            colorAnimator = ValueAnimator.ofObject(ArgbEvaluator(), from, targetColor).apply {
+                duration = 220L
+                addUpdateListener { anim ->
+                    val c = anim.animatedValue as Int
+                    currentBarColor = c
+                    window.decorView.setBackgroundColor(c)
+                    rootContainer?.setBackgroundColor(c)
+                }
+                start()
+            }
+        } else {
+            currentBarColor = targetColor
+            window.decorView.setBackgroundColor(targetColor)
+            rootContainer?.setBackgroundColor(targetColor)
+        }
+        webView?.setBackgroundColor(targetColor)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = lightBars
             isAppearanceLightNavigationBars = lightBars
@@ -539,6 +569,7 @@ class MainActivity : ComponentActivity() {
 <main id="app-root" class="app-shell" aria-live="polite"></main>
 <div id="dial-root"></div>
 <div id="sheet-root"></div>
+<div id="boot-root"></div>
 <div id="toast-root" aria-live="polite"></div>
 <script src="js/app.js" defer></script>
 </body>
