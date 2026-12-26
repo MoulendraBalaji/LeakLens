@@ -9,7 +9,7 @@ repository.workspace = true
 description = "LeakLens fingerprint vault (keyed HMAC-SHA-256 hashes, AEAD storage)"
 
 [dependencies]
-chacha20poly1305 = "0.10"
+chacha20poly1305 = "0.11"
 hkdf = "0.12"
 hmac = "0.12"
 leaklens-core = { path = "../leaklens-core" }
